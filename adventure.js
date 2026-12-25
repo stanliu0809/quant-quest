@@ -5,7 +5,7 @@ const roles={Aero:{job:'騎兵',sub:'Trend follower',text:'快線穿越慢線，
 const tfNames={'15':'15 分鐘','30':'30 分鐘','60':'60 分鐘','90':'90 分鐘','120':'120 分鐘','135':'135 分鐘','240':'240 分鐘',D:'D 每日','2D':'2D 每兩日','3D':'3D 每三日',W:'W 每週'}
 const fileBank=new Map(), builtinMaps=new Map(), builtinCache=new Map()
 let catalogReady=false,catalogError='',furthest=0
-let scene='cover',role=null,market='0050',stop=2,atr=14,tf='D',end='2026-12-01',result=null,worker=null,busy=false,token=0,lastError=''
+let scene='cover',role=null,market='0050',stop=2,atr=14,bbDays=20,bbWidth=2,tf='D',end='2026-12-01',result=null,worker=null,busy=false,token=0,lastError=''
 const OWN='自備地圖',FIRST_MAPS=['0050','0056','00713']
 const fileMeta=new Map()
 let regions=[],region='台灣市場',reward='',homeScene='role'
@@ -25,7 +25,7 @@ function benchOf(until=end){
 }
 const ruleOptions=until=>{const bench=benchOf(until);return bench?{bench}:{}}
 function marketOptions(m){return {market:m,end,...ruleOptions(end),...(fileBank.has(m)?{us:!!fileMeta.get(m).us}:{sourceMinutes:5})}}
-function settings(){return {role,stop,atr,tf,...marketOptions(market)}}
+function settings(){return {role,stop,atr,...bbPart({role,ma:bbDays,sd:bbWidth}),tf,...marketOptions(market)}}
 function dates(until=end){
  const e=new Date(until+'T00:00:00Z'),a=new Date(e),m=new Date(e)
  a.setUTCFullYear(e.getUTCFullYear()-8);m.setUTCFullYear(e.getUTCFullYear()-4)
@@ -43,7 +43,7 @@ function identity(){
  $('identity').hidden=!role||scene==='cover'||scene==='welcome'||scene==='brief'||scene==='role'||scene==='team'||scene==='scan'||scene==='quest'||scene==='qscan'||scene==='review'||scene==='army'||scene==='report'
  $('identityRole').innerHTML=role?portrait()+'<span>'+role+' ・ '+roles[role].job+'</span>':''
  $('identityMap').innerHTML=scene==='map'?'<span class="mini-label">下一步</span>選擇冒險地圖':'<span class="mini-label">地圖</span>'+'<span class="identity-region">'+escapeHtml(regionOf())+'</span>'+escapeHtml(market)+' ・ '+escapeHtml(mapName())
- $('identityGear').textContent=['role','map','camp'].includes(scene)?'':stopGear({stop,atr})+'　｜　出征頻率 '+tfNames[tf]
+ $('identityGear').textContent=['role','map','camp'].includes(scene)?'':gearOf({role,stop,atr,ma:bbDays,sd:bbWidth})+'　｜　出征頻率 '+tfNames[tf]
  const key=scene==='train'||scene==='test'||scene==='battle'?'gate':scene,steps=['role','map','camp','gate']
  document.querySelectorAll('[data-step]').forEach(x=>{
  const target=x.dataset.step,index=steps.indexOf(target)
@@ -150,14 +150,16 @@ function render(){
  const press=(k,v,on,t)=>'<button type="button" class="pickbtn" data-'+k+'="'+v+'" aria-pressed="'+on+'"><i aria-hidden="true">✓</i>'+t+'</button>'
  const freq=f=>Object.keys(tfNames).filter(f).map(k=>press('tf',k,k===tf,tfNames[k])).join('')
  const box=(h,p,x)=>'<section class="parchment time-card"><h2>'+h+'</h2><p class="hours calm">'+p+'</p>'+x+'</section>'
- s.innerHTML='<div class="scene">'+heading('步驟 3　整備營地','準備好，再踏上戰場。','設定你的警戒線，選擇出征的節奏。')+'<div class="time-grid camp-three">'
+ s.innerHTML='<div class="scene">'+heading('步驟 3　整備營地','準備好，再踏上戰場。','設定你的警戒線，選擇出征的節奏。')+'<div class="time-grid camp-three'+(role==='Orbit'?' camp-four':'')+'">'
  +box('ATR 天數','用最近多少根 K 棒計算平均波動','<div id="atrArt">'+Art.atr(atr)+'</div><div class="minutes nine">'+ATRS.map(v=>press('atr',v,v===atr,v)).join('')+'</div><p class="time-note" id="atrNote">'+atrNote()+'</p><p class="time-note">天數越長，警戒距離的變化越平緩。</p>')
  +box('ATR 倍數','距離越遠，離停損點就越遠','<div id="campArt">'+Art.camp(stop,role)+'</div><strong class="stop-text" id="stopText">'+stop+' 倍 ATR</strong><label for="stopRange" class="sr-only">營地警戒距離，ATR 倍數</label><input id="stopRange" type="range" min="1" max="6" step=".5" value="'+stop+'"><div class="range-labels"><span>1 倍・較近</span><span>6 倍・較遠</span></div><p class="time-note">價格往不利方向走到這個距離，角色就撤退。</p>')
- +box('出征頻率','K 棒週期',(locked?'<div class="minutes one">'+freq(k=>!isMinute(k))+'</div>':'<h3>盤中</h3><div class="minutes">'+freq(isMinute)+'</div><h3 class="gap">日線以上</h3><div class="minutes two">'+freq(k=>!isMinute(k))+'</div>')+'<p class="time-note" id="tfNote">'+tfNote()+'</p><p class="time-note">'+(role==='Breach'?'砲兵沿用 1.5R 固定停利。':role==='Aero'&&locked?'騎兵進場次數少，較難通關。':'有訊號才出擊，時間到了不代表一定交易。')+'</p>')
+ +(role==='Orbit'?box('布林通道','跌出下軌出擊，回到均線收兵','<div id="bbArt">'+Art.bands(bbDays,bbWidth)+'</div><h3>均線期數</h3><div class="minutes nine">'+BB_DAYS.map(v=>press('bbday',v,v===bbDays,v)).join('')+'</div><h3 class="gap">標準差倍數</h3><div class="minutes five">'+BB_WIDTHS.map(v=>press('bbwidth',v,v===bbWidth,v)).join('')+'</div>'):'')
+ +box('出征頻率','K 棒週期',(locked?'<div class="minutes one">'+freq(k=>!isMinute(k))+'</div>':'<h3>盤中</h3><div class="minutes">'+freq(isMinute)+'</div><h3 class="gap">日線以上</h3><div class="minutes two">'+freq(k=>!isMinute(k))+'</div>')+'<p class="time-note" id="tfNote">'+tfNote()+'</p>'+(role==='Orbit'?'':'<p class="time-note">'+(role==='Breach'?'砲兵沿用 1.5R 固定停利。':'有訊號才出擊，時間到了不代表一定交易。')+'</p>'))
  +'</div>'+notice()+'<div class="scene-actions"><button id="back" class="secondary">返回地圖</button><button class="primary" id="ready">出征！</button></div></div>'
  const mark=(q,b)=>s.querySelectorAll(q).forEach(x=>x.setAttribute('aria-pressed',x===b))
  $('stopRange').oninput=e=>{stop=+e.target.value;result=null;$('stopText').textContent=stop+' 倍 ATR';$('campArt').innerHTML=Art.camp(stop,role)}
  s.querySelectorAll('[data-atr]').forEach(b=>b.onclick=()=>{atr=+b.dataset.atr;result=null;mark('[data-atr]',b);$('atrArt').innerHTML=Art.atr(atr);$('atrNote').textContent=atrNote()})
+ for(const [k,set] of [['bbday',v=>bbDays=v],['bbwidth',v=>bbWidth=v]])s.querySelectorAll('[data-'+k+']').forEach(b=>b.onclick=()=>{set(+b.dataset[k]);result=null;mark('[data-'+k+']',b);$('bbArt').innerHTML=Art.bands(bbDays,bbWidth)})
  s.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{tf=b.dataset.tf;result=null;mark('[data-tf]',b);$('tfNote').textContent=tfNote();$('atrNote').textContent=atrNote()})
  $('back').onclick=()=>go('map');$('ready').onclick=()=>{lastError='';go('gate')}
  }else if(scene==='gate'){
@@ -470,7 +472,7 @@ const intro={
  rules:[['出擊','收盤價高於前 20 根 K 棒的最高價，下一根開盤進場。'],['收兵','獲利達到停損距離的 1.5 倍（1.5R），固定停利。'],['撤退','價格跌到營地警戒距離，立刻出場。']],
  good:'整理一段時間後，往上突破並延續。',bad:'假突破。價格剛站上高點又跌回區間。大行情來時，固定停利也會提早下車。',
  art:'<rect x="10" y="68" width="250" height="60" fill="#e6e2c4" stroke="none"/><path d="M10 68H430M10 128H260" stroke="#a5672f" stroke-width="2" stroke-dasharray="6 5"/><polyline points="10,110 40,82 70,118 100,78 130,122 160,86 190,114 220,80 250,98 280,56 310,64 345,34 380,42 420,20" stroke="#2f6a48" stroke-width="3"/><circle cx="276" cy="61" r="8" stroke="#2f6a48" stroke-width="3"/><text x="290" y="88">收盤突破，發射</text><text x="14" y="58" fill="#a5672f">前 20 根最高價</text>'},
- Orbit:{title:'布林通道',lead:'以 20 根均線為中心，上下各畫 2 倍標準差當作通道。跌出下軌時，等價格回到中間。',
+ Orbit:{title:'布林通道',lead:'以均線為中心，上下各畫幾倍標準差當作通道。跌出下軌時，等價格回到中間。均線期數和標準差可以在營地調整。',
  rules:[['出擊','收盤價低於布林下軌，下一根開盤進場。'],['收兵','收盤價回到中軌以上，下一根開盤出場。'],['撤退','價格跌到營地警戒距離，立刻出場。']],
  good:'沒有明顯方向、來回震盪的行情。',bad:'一路往下的趨勢。價格可能貼著下軌繼續跌，遲遲不回來。',
  art:'<path d="M10 38Q120 20 220 42T430 34V112Q320 138 220 120T10 114Z" fill="#e6e2c4" stroke="none"/><path d="M10 38Q120 20 220 42T430 34M10 114Q120 134 220 120T430 112" stroke="#a5672f" stroke-width="2"/><path d="M10 76Q120 77 220 81T430 73" stroke="#8c7bb0" stroke-width="2" stroke-dasharray="6 5"/><polyline points="10,70 45,48 80,66 115,92 150,78 185,108 212,134 240,112 270,92 300,78 335,60 370,72 430,56" stroke="#2f6a48" stroke-width="3"/><circle cx="212" cy="134" r="8" stroke="#2f6a48" stroke-width="3"/><circle cx="300" cy="78" r="8" stroke="#8c7bb0" stroke-width="3"/><text x="228" y="148">跌出下軌，出擊</text><text x="312" y="96">回到中軌，收兵</text>'}}

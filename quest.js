@@ -64,7 +64,7 @@ async function questLoad(){
  questScene();still();autoCombo()
 }
 const questMember=()=>save.members.find(m=>m.id===quest?.id)
-function questOptions(m,phase,extra={}){return {market:m.market,end:m.end,role:m.role,tf:m.tf,stop:m.stop,atr:atrOf(m),...ruleOptions(m.end),...(m.own?{us:!!fileMeta.get(m.market)?.us}:{sourceMinutes:5}),mode:'campaign',level:quest.n,phase,cfg:cfgOf(m,quest.n),...extra}}
+function questOptions(m,phase,extra={}){return {market:m.market,end:m.end,role:m.role,tf:m.tf,stop:m.stop,atr:atrOf(m),...bbPart(m),...ruleOptions(m.end),...(m.own?{us:!!fileMeta.get(m.market)?.us}:{sourceMinutes:5}),mode:'campaign',level:quest.n,phase,cfg:cfgOf(m,quest.n),...extra}}
 async function questRun(phase,extra){
  const m=questMember();lastError=''
  if(m.own&&!fileBank.has(m.market)){lastError='請先到地圖頁重新載入 '+m.market+' 的行情，再帶 '+m.name+' 繼續。';questScene();return null}
@@ -134,7 +134,7 @@ function levelBar(){
 }
 function questWho(m){
  const kept=keptLabels(m)
- return '<section class="parchment quest-who">'+sprite(m.role,'ready',formOf(m))+'<div><b>'+escapeHtml(m.name)+'</b><span>Lv.'+level(m)+' ・ '+m.role+' '+roles[m.role].job+'</span></div><p>'+escapeHtml(m.market)+' '+escapeHtml(m.mapName)+'　'+stopGear(m)+'　'+tfNames[m.tf]+(m.role==='Breach'?'　1.5R 停利':'')+(kept.length?'<br><em>已帶上　'+kept.map(escapeHtml).join('、')+'</em>':'')+'</p>'+(levelScanOpen(quest.n)?'<button class="secondary" id="questScan" '+(busy?'disabled':'')+'>參數掃描</button>':'<span></span>')+'<button class="secondary" id="questSwap" '+(busy?'disabled':'')+'>換一位夥伴</button></section>'
+ return '<section class="parchment quest-who">'+sprite(m.role,'ready',formOf(m))+'<div><b>'+escapeHtml(m.name)+'</b><span>Lv.'+level(m)+' ・ '+m.role+' '+roles[m.role].job+'</span></div><p>'+escapeHtml(m.market)+' '+escapeHtml(m.mapName)+'　'+gearOf(m)+'　'+tfNames[m.tf]+(m.role==='Breach'?'　1.5R 停利':'')+(kept.length?'<br><em>已帶上　'+kept.map(escapeHtml).join('、')+'</em>':'')+'</p>'+(levelScanOpen(quest.n)?'<button class="secondary" id="questScan" '+(busy?'disabled':'')+'>參數掃描</button>':'<span></span>')+'<button class="secondary" id="questSwap" '+(busy?'disabled':'')+'>換一位夥伴</button></section>'
 }
 const four=x=>[['夏普徽章',format(x.sharpe)],['最大損失',format(x.mdd,1)+'%'],['年化收穫',format(x.cagr,1)+'%'],['出擊',x.trades+' 次']]
 const stats=x=>'<dl class="quest-stats">'+four(x).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>'
@@ -331,7 +331,7 @@ function reviewScene(){
  const a=nowOf(m,n),b=nowOf(m,n+1)
  return '<section class="parchment review-card '+(q.kept?'kept':'')+'">'+head+'<em>'+(q.kept?'✓ 帶上':'未添加')+'</em></header><p class="review-set">'+(q.kept?q.labels.map(escapeHtml).join('<br>'):'維持原樣'+(q.labels?.length?'<small>試過 '+q.labels.map(escapeHtml).join('、')+'</small>':''))+'</p><dl>'+row('實戰夏普',a.test,b.test,'sharpe',1,2,'',1)+row('練功夏普',a.train,b.train,'sharpe',1,2,'')+row('實戰最大損失',a.test,b.test,'mdd',-1,1,'%')+'</dl><button class="secondary" data-review="'+n+'">看這一關</button></section>'
  }
- $('stage').innerHTML='<div class="scene">'+heading('回顧關卡',escapeHtml(m.name)+' 的旅程','每一關加了什麼設定，夏普值怎麼變化。')+'<section class="parchment quest-who">'+sprite(m.role,'ready',formOf(m))+'<div><b>'+escapeHtml(m.name)+'</b><span>Lv.'+level(m)+' ・ '+m.role+' '+roles[m.role].job+'</span></div><p>'+escapeHtml(m.market)+' '+escapeHtml(m.mapName)+'　'+stopGear(m)+'　'+tfNames[m.tf]+'</p><p class="review-sum">實戰夏普　<span>'+format(m.test.sharpe)+' →</span> <b>'+format(end.test.sharpe)+'</b>'+diff(m.test.sharpe,end.test.sharpe,1,'')+'</p></section><div class="review-grid">'+[2,3,4,5].map(card).join('')+'</div><section class="parchment review-line"><h3>夏普值變化<span class="te">實戰區</span><span class="tr">練功區</span></h3>'+sharpeLine(m)+'</section><div class="scene-actions"><button class="primary" id="reviewBack">回到我的團隊</button></div></div>'
+ $('stage').innerHTML='<div class="scene">'+heading('回顧關卡',escapeHtml(m.name)+' 的旅程','每一關加了什麼設定，夏普值怎麼變化。')+'<section class="parchment quest-who">'+sprite(m.role,'ready',formOf(m))+'<div><b>'+escapeHtml(m.name)+'</b><span>Lv.'+level(m)+' ・ '+m.role+' '+roles[m.role].job+'</span></div><p>'+escapeHtml(m.market)+' '+escapeHtml(m.mapName)+'　'+gearOf(m)+'　'+tfNames[m.tf]+'</p><p class="review-sum">實戰夏普　<span>'+format(m.test.sharpe)+' →</span> <b>'+format(end.test.sharpe)+'</b>'+diff(m.test.sharpe,end.test.sharpe,1,'')+'</p></section><div class="review-grid">'+[2,3,4,5].map(card).join('')+'</div><section class="parchment review-line"><h3>夏普值變化<span class="te">實戰區</span><span class="tr">練功區</span></h3>'+sharpeLine(m)+'</section><div class="scene-actions"><button class="primary" id="reviewBack">回到我的團隊</button></div></div>'
  document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>openQuest(m.id,+b.dataset.review))
  $('reviewBack').onclick=()=>openTeam(m.id)
 }

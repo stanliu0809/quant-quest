@@ -3,7 +3,7 @@
 'use strict'
 const JOBS=['Aero','Breach','Orbit'],JOB_COLOR={army:'#1f5a3f',Aero:'#b98222',Breach:'#b2452f',Orbit:'#7d5a93',hold:'#8a8371'}
 /* 八年內通過第 I 關的魔法師集中在這幾張地圖，招募時先幫玩家勾好。 */
-const MAGE_MAPS=['00633L','00640L','00645','00650L','00660','00737','00752']
+const MAGE_MAPS=['00625K','00660']
 const ARMY_SHOW=20,CAPS=[.2,.3,.4,.5]
 let army={step:'pick',cap:.3,off:new Set(),res:null,show:0,sort:'avg',run:null},reportId=null,reportTab='army'
 const veterans=()=>save.members.filter(m=>nextLevel(m)>LAST)
@@ -37,8 +37,8 @@ function countArmy(){
 /* 帶玩家到第 I 關的參數掃描，先勾好適合的職業和地圖。 */
 function hire(r){
  if(!mapsOpen()||!scanOpen()){message('完成 '+(mapsOpen()?SCAN_AT:MAPS_AT)+' 次出征，開啟新地圖和參數掃描後，就能前往招募。');return}
- openScan();scanEdit=true;picks.roles=new Set([r]);picks.stops=new Set(choices().stops);picks.atrs=new Set(r==='Orbit'?choices().atrs:['14']);picks.maps=new Set(r==='Orbit'?MAGE_MAPS.filter(mapShown):mapsIn('台灣市場'))
- picks.tfs=new Set(r==='Orbit'?['D','2D']:choices().tfs);scanScene()
+ openScan();scanEdit=true;picks.roles=new Set([r]);picks.stops=new Set(choices().stops);picks.atrs=new Set(['14']);if(r==='Orbit'){picks.mas=new Set(choices().mas);picks.sds=new Set(choices().sds)};picks.maps=new Set(r==='Orbit'?MAGE_MAPS.filter(mapShown):mapsIn('台灣市場'))
+ picks.tfs=new Set(choices().tfs.filter(k=>r!=='Orbit'||!isMinute(k)));scanScene()
 }
 
 /* ---------- 計算 ---------- */
@@ -86,7 +86,7 @@ async function loadCurves(people,id){
  const cached=builtinCache.has(k),x=l[0][1]
  try{
  const file=await loadBuiltin(fileBank.get(k),id,k);if(id!==token)return
- const r=await compute({market:k,end:x.end,...(x.own?{us:!!fileMeta.get(k)?.us}:{sourceMinutes:5}),mode:'campaign',phase:'army',members:l.map(([,m],n)=>({id:String(n),role:m.role,tf:m.tf,stop:m.stop,atr:atrOf(m),cfg:cfgOf(m)}))},file,id);if(id!==token)return
+ const r=await compute({market:k,end:x.end,...(x.own?{us:!!fileMeta.get(k)?.us}:{sourceMinutes:5}),mode:'campaign',phase:'army',members:l.map(([,m],n)=>({id:String(n),role:m.role,tf:m.tf,stop:m.stop,atr:atrOf(m),...bbPart(m),cfg:cfgOf(m)}))},file,id);if(id!==token)return
  r.members.forEach(y=>{const key=l[+y.id][0];if(y.error)failed.push(l[+y.id][1].name+'：'+y.error);else curveBank.set(key,onCalendar(calendar(x.end),r.days,y.eq))})
  }catch(e){if(id!==token)return;failed.push(k+'：'+String(e.message).slice(0,120))}
  if(!cached&&jobs[i+1]?.[0]!==k)builtinCache.delete(k)
@@ -150,7 +150,7 @@ const armyProg=()=>{const p=army.run;return '<p><b>'+p.title+'</b>　'+p.done+' 
 
 /* ---------- 排名 ---------- */
 const pairs=[['騎兵','砲兵'],['騎兵','魔法師'],['砲兵','魔法師']]
-const gear=m=>stopGear(m)+'・'+tfNames[m.tf]
+const gear=m=>gearOf(m)+'・'+tfNames[m.tf]
 const sameArmy=x=>save.armies.find(a=>a.end===army.res.end&&a.who.every((w,i)=>w.key===curveKey(x.who[i])))
 function armyList(){
  const R=army.res
@@ -191,7 +191,7 @@ function takeArmy(x){
  const deep=e=>{let top=0;const d=Array.from(e,v=>{top=Math.max(top,v);return (1-v/top)*100});return at.map((i,k)=>+Math.max(...d.slice(k?at[k-1]+1:0,i+1)).toFixed(1))}
  const years={},yr=i=>new Date(C.days[i]*864e5).getUTCFullYear();for(let i=1;i<C.n;i++)(years[yr(i)]??=[i-1,i])[1]=i
  const a={id:newId(),made:new Date().toLocaleDateString('sv-SE'),end:R.end,cap:R.cap,avg:x.avg,train:toSeg(x.train),test:toSeg(x.test),hold:{train:toSeg(R.H.train),test:toSeg(R.H.test)},corr:x.corr.map(l=>[...l]),
- who:x.who.map(m=>{const s=nowOf(m);return {key:curveKey(m),name:m.name,role:m.role,market:m.market,mapName:m.mapName,tf:m.tf,stop:m.stop,atr:atrOf(m),levels:[2,3,4,5].map(n=>m.quest?.[n]?.kept?m.quest[n].labels.join('、'):''),train:toSeg(s.train),test:toSeg(s.test)}}),
+ who:x.who.map(m=>{const s=nowOf(m);return {key:curveKey(m),name:m.name,role:m.role,market:m.market,mapName:m.mapName,tf:m.tf,stop:m.stop,atr:atrOf(m),...bbPart(m),levels:[2,3,4,5].map(n=>m.quest?.[n]?.kept?m.quest[n].labels.join('、'):''),train:toSeg(s.train),test:toSeg(s.test)}}),
  mid:at.findIndex(i=>i>=C.b),days:at.map(i=>C.days[i]),lines:series.map(e=>at.map(i=>Math.round(e[i]*1e6))),deep:[deep(all),deep(hold)],years:Object.entries(years).map(([y,[i,j]])=>[+y,...series.map(e=>+((e[j]/e[i]-1)*100).toFixed(1))])}
  const first=!leverOpen();save.armies.push(a);persist();identity();reportId=a.id
  $('badgeWho').textContent=a.who.map(w=>w.name).join('、')+' 組成軍隊。練功區夏普值達到 1.00，實戰區夏普值不輸 0050 長期持有，兩區最大損失都較低。'+(first?'槓桿交易地圖也開放了。':'');$('badgeDialog').showModal()
@@ -204,7 +204,7 @@ function cleanArmies(list){
  return (Array.isArray(list)?list:[]).slice(-50).map(a=>{try{
  const n=a.days.length;if(n<20||n>900||a.who.length!==3||a.lines.length!==5||a.deep.length!==2||!/^\d{4}-\d{2}-\d{2}$/.test(a.end)||!(a.mid>0&&a.mid<n)||!Array.isArray(a.years)||a.years.length>12)return null
  return {id:str(a.id,40),made:str(a.made,10),end:a.end,cap:+a.cap||.3,avg:+a.avg||0,train:seg(a.train),test:seg(a.test),hold:{train:seg(a.hold.train),test:seg(a.hold.test)},corr:[nums(a.corr[0],3),nums(a.corr[1],3)],
- who:a.who.map((w,i)=>{if(w.role!==JOBS[i]||!tfNames[w.tf]||!(w.stop>=1&&w.stop<=6))throw 0;return {key:str(w.key,600),name:str(w.name,10),role:w.role,market:str(w.market,24),mapName:str(w.mapName,40),tf:w.tf,stop:+w.stop,atr:atrOf(w),levels:[0,1,2,3].map(k=>str(w.levels?.[k],200)),train:seg(w.train),test:seg(w.test)}}),
+ who:a.who.map((w,i)=>{if(w.role!==JOBS[i]||!tfNames[w.tf]||!(w.stop>=1&&w.stop<=6))throw 0;return {key:str(w.key,600),name:str(w.name,10),role:w.role,market:str(w.market,24),mapName:str(w.mapName,40),tf:w.tf,stop:+w.stop,atr:atrOf(w),...bbPart(w),levels:[0,1,2,3].map(k=>str(w.levels?.[k],200)),train:seg(w.train),test:seg(w.test)}}),
  mid:Math.floor(a.mid),days:nums(a.days,n),lines:a.lines.map(l=>nums(l,n)),deep:a.deep.map(l=>nums(l,n)),years:a.years.map(y=>nums(y,6))}
  }catch{return null}}).filter(Boolean)
 }
@@ -212,7 +212,8 @@ function cleanArmies(list){
 /* ---------- 報告書畫面 ---------- */
 const reportArmy=()=>save.armies.find(a=>a.id===reportId)
 function openReport(id){if(busy)return;reportId=id;reportTab='army';lastError='';go('report')}
-const RULES_OF={Aero:['EMA 20 由下往上穿越 EMA 50，下一根開盤進場','EMA 20 由上往下穿越 EMA 50，下一根開盤出場'],Breach:['收盤價高於前 20 根 K 棒的最高價，下一根開盤進場','獲利達到停損距離的 1.5 倍（1.5R）時停利出場'],Orbit:['收盤價低於布林下軌（20 期、2 倍標準差），下一根開盤進場','收盤價回到布林中軌以上，下一根開盤出場']}
+const RULES_OF={Aero:['EMA 20 由下往上穿越 EMA 50，下一根開盤進場','EMA 20 由上往下穿越 EMA 50，下一根開盤出場'],Breach:['收盤價高於前 20 根 K 棒的最高價，下一根開盤進場','獲利達到停損距離的 1.5 倍（1.5R）時停利出場'],Orbit:['收盤價低於布林下軌（{bb}），下一根開盤進場','收盤價回到布林中軌以上，下一根開盤出場']}
+const rulesOf=w=>RULES_OF[w.role].map(t=>t.replace('{bb}',()=>bbOf(w)[0]+' 期均線、'+bbOf(w)[1]+' 倍標準差'))
 const stopText=w=>'進場價往下 '+stopGear(w)+'，碰到就出場'
 const levelText=(w,i)=>w.levels[i]||'不添加任何設定'
 /* 折線圖。series 是 [數列, 顏色, 線寬, 虛線]。 */
@@ -230,7 +231,7 @@ function reportScene(){
  const d=dates(a.end),t=reportTab,i=JOBS.indexOf(t),w=a.who[i],cols=[['army','軍隊',a.train,a.test],...a.who.map(v=>[v.role,roles[v.role].job,v.train,v.test]),['hold','0050 長期持有',a.hold.train,a.hold.test]]
  const cell=(k,f,u)=>cols.map(c=>'<td class="'+c[0]+'">'+format(c[2][k],f)+u+'<b>'+format(c[3][k],f)+u+'</b></td>').join('')
  const main=t==='army'?'<table class="report-table"><thead><tr><th scope="col">練功區<b>實戰區</b></th>'+cols.map(c=>'<th scope="col"><i style="background:'+JOB_COLOR[c[0]]+'"></i>'+c[1]+'</th>').join('')+'</tr></thead><tbody><tr><th scope="row">夏普值</th>'+cell('sharpe',2,'')+'</tr><tr><th scope="row">最大損失</th>'+cell('mdd',1,'%')+'</tr><tr><th scope="row">年化收穫</th>'+cell('cagr',1,'%')+'</tr></tbody></table>'+legend([['軍隊',JOB_COLOR.army],['0050 長期持有',JOB_COLOR.hold,1]])
- :'<dl class="report-rules"><div><dt>進場</dt><dd>'+RULES_OF[t][0]+'</dd></div><div><dt>出場</dt><dd>'+RULES_OF[t][1]+'</dd></div><div><dt>停損</dt><dd>'+stopText(w)+'</dd></div>'+[2,3,4,5].map((n,k)=>'<div><dt>'+LEVEL[n].name+'</dt><dd>'+escapeHtml(levelText(w,k))+'</dd></div>').join('')+'</dl><table class="report-table one"><thead><tr><td></td><th scope="col">夏普值</th><th scope="col">最大損失</th><th scope="col">年化收穫</th><th scope="col">進場次數</th></tr></thead><tbody>'+[['練功區',w.train],['實戰區',w.test]].map(([n,s])=>'<tr><th scope="row">'+n+'</th><td>'+format(s.sharpe)+'</td><td>'+n1(s.mdd)+'</td><td>'+n1(s.cagr)+'</td><td>'+s.trades+'</td></tr>').join('')+'</tbody></table>'+legend([[w.name,JOB_COLOR[t]],['0050 長期持有',JOB_COLOR.hold,1]])
+ :'<dl class="report-rules"><div><dt>進場</dt><dd>'+rulesOf(w)[0]+'</dd></div><div><dt>出場</dt><dd>'+rulesOf(w)[1]+'</dd></div><div><dt>停損</dt><dd>'+stopText(w)+'</dd></div>'+[2,3,4,5].map((n,k)=>'<div><dt>'+LEVEL[n].name+'</dt><dd>'+escapeHtml(levelText(w,k))+'</dd></div>').join('')+'</dl><table class="report-table one"><thead><tr><td></td><th scope="col">夏普值</th><th scope="col">最大損失</th><th scope="col">年化收穫</th><th scope="col">進場次數</th></tr></thead><tbody>'+[['練功區',w.train],['實戰區',w.test]].map(([n,s])=>'<tr><th scope="row">'+n+'</th><td>'+format(s.sharpe)+'</td><td>'+n1(s.mdd)+'</td><td>'+n1(s.cagr)+'</td><td>'+s.trades+'</td></tr>').join('')+'</tbody></table>'+legend([[w.name,JOB_COLOR[t]],['0050 長期持有',JOB_COLOR.hold,1]])
  $('stage').innerHTML='<div class="scene">'+heading('第 VI 關','軍隊報告書',d.a+' 至 '+d.testLast)+notice()+'<div class="report"><aside class="parchment report-side"><img src="badge.webp" alt="組建軍隊徽章"><p>'+a.made+' 獲得</p><h3>相關係數</h3><table><thead><tr><td></td><th scope="col">練功</th><th scope="col">實戰</th></tr></thead><tbody>'+pairs.map((p,k)=>'<tr><th scope="row">'+p.join('與')+'</th><td>'+cf(a.corr[0][k])+'</td><td>'+cf(a.corr[1][k])+'</td></tr>').join('')+'</tbody></table></aside><section class="parchment report-main"><div class="report-tabs" role="group" aria-label="報告內容">'+[['army','軍隊總覽'],...a.who.map(v=>[v.role,roles[v.role].job+'　'+v.market])].map(([k,n])=>'<button type="button" class="pickbtn" data-rtab="'+k+'" aria-pressed="'+(k===t)+'"><i aria-hidden="true">✓</i>'+escapeHtml(n)+'</button>').join('')+'</div>'+main+'<div class="report-chart" id="reportChart"></div></section></div><div class="scene-actions"><button class="secondary" id="reportBack">返回</button><button class="secondary" id="reportCsv">匯出策略細節 CSV</button><button class="primary" id="reportPdf">匯出報告書 PDF</button></div></div>'
  drawReport();document.querySelectorAll('[data-rtab]').forEach(b=>b.onclick=()=>{reportTab=b.dataset.rtab;reportScene();still();document.querySelector('[data-rtab="'+reportTab+'"]').focus({preventScroll:true})})
  $('reportBack').onclick=openArmy;$('reportCsv').onclick=()=>download(reportName(a,'策略細節')+'.csv',reportCsv(a))
@@ -250,7 +251,7 @@ function saveBlob(name,blob){const x=document.createElement('a');x.download=name
 function reportCsv(a){
  const d=dates(a.end),safe=v=>{v=String(v);if(typeof v==='string'&&/^[=+@\t\r]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"'},f=(v,n=2)=>(+v).toFixed(n),zone=s=>[f(s.sharpe),f(s.mdd),f(s.cagr),s.trades]
  const head=['項目','夥伴','地圖','資金比重','K 棒週期','進場規則','出場規則','停損','停損 ATR 倍數','ATR 天數',...[2,3,4,5].map(n=>'第'+LEVEL[n].no+'關 '+LEVEL[n].name),'練功夏普','練功最大損失%','練功年化%','練功進場次數','實戰夏普','實戰最大損失%','實戰年化%','實戰進場次數']
- const rows=[head,...a.who.map(w=>[w.role+' '+roles[w.role].job,w.name,w.market+' '+w.mapName,'三分之一',tfNames[w.tf],...RULES_OF[w.role],stopText(w),w.stop,atrOf(w),...[0,1,2,3].map(k=>levelText(w,k)),...zone(w.train),...zone(w.test)]),['軍隊合併','','','100%','','','','','','','','','','',...zone(a.train),...zone(a.test)],['0050 長期持有','','0050 元大台灣50','','','','','','','','','','','',...zone(a.hold.train).slice(0,3),'',...zone(a.hold.test).slice(0,3),''],[],
+ const rows=[head,...a.who.map(w=>[w.role+' '+roles[w.role].job,w.name,w.market+' '+w.mapName,'三分之一',tfNames[w.tf],...rulesOf(w),stopText(w),w.stop,atrOf(w),...[0,1,2,3].map(k=>levelText(w,k)),...zone(w.train),...zone(w.test)]),['軍隊合併','','','100%','','','','','','','','','','',...zone(a.train),...zone(a.test)],['0050 長期持有','','0050 元大台灣50','','','','','','','','','','','',...zone(a.hold.train).slice(0,3),'',...zone(a.hold.test).slice(0,3),''],[],
  ['相關係數','練功區','實戰區'],...pairs.map((p,k)=>[p.join('與'),cf(a.corr[0][k]),cf(a.corr[1][k])]),[],['期間','開始','結束'],['練功區',d.a,d.trainLast],['實戰區',d.m,d.testLast],[],['說明','每邊成本 0.3%，只做多，台股以 1000 股為單位。兩區開始時各分三分之一資金，區內不再平衡，重新分配的成本未計入。0050 長期持有是價格報酬，不含配息，也未計買賣成本。歷史績效不代表未來。']]
  return '\ufeff'+rows.map(r=>r.map(safe).join(',')).join('\r\n')
 }
@@ -288,7 +289,7 @@ async function reportPdf(a){
  h2('從高點回落的幅度');keys([['軍隊',JOB_COLOR.army],['0050 長期持有',JOB_COLOR.hold,1]]);plot([[a.deep[1],JOB_COLOR.hold,1.2,1],[a.deep[0],JOB_COLOR.army,1.6]],85,'',1)
  h2('各年報酬');table([['年度',...names],...a.years.map((r,i)=>[r[0]+(i===0||i===a.years.length-1?' *':''),...r.slice(1).map(pc)])],[91,84,84,84,84,84],{size:8.5});text('* 該年度只有部分月份。',M,y,8,{color:soft})
  /* 第 3 頁：策略細節 */
- page();a.who.forEach((w,i)=>{h2(roles[w.role].job+'　'+w.name+'　'+w.market+' '+w.mapName);for(const [k,v] of [['K 棒週期',tfNames[w.tf]],['進場',RULES_OF[w.role][0]],['出場',RULES_OF[w.role][1]],['停損',stopText(w)],...[2,3,4,5].map((n,j)=>[LEVEL[n].name,levelText(w,j)])]){text(k,M+4,y,9.5,{bold:1,color:'#80591f'});wrap(v,M+92,9.5,PW-2*M-96)}
+ page();a.who.forEach((w,i)=>{h2(roles[w.role].job+'　'+w.name+'　'+w.market+' '+w.mapName);for(const [k,v] of [['K 棒週期',tfNames[w.tf]],['進場',rulesOf(w)[0]],['出場',rulesOf(w)[1]],['停損',stopText(w)],...[2,3,4,5].map((n,j)=>[LEVEL[n].name,levelText(w,j)])]){text(k,M+4,y,9.5,{bold:1,color:'#80591f'});wrap(v,M+92,9.5,PW-2*M-96)}
  text('練功　夏普 '+format(w.train.sharpe)+'　最大損失 '+pc(w.train.mdd)+'　年化 '+pc(w.train.cagr)+'　／　實戰　夏普 '+format(w.test.sharpe)+'　最大損失 '+pc(w.test.mdd)+'　年化 '+pc(w.test.cagr),M+4,y+3,8.5,{color:soft});y+=26})
  h2('相關係數');table([['兩兩之間','練功區','實戰區'],...pairs.map((p,k)=>[p.join('與'),cf(a.corr[0][k]),cf(a.corr[1][k])])],[211,150,150])
  h2('計算方式與限制');for(const s of ['資金：兩區開始時各分三分之一，區內不再平衡，重新分配的成本未計入。','成本：每邊 0.3%，只做多，台股以 1000 股為單位。','比較：0050 長期持有是價格報酬，不含配息，也未計買賣成本。','限制：名單看過實戰成績才排出來，實戰數字會偏樂觀，歷史績效不代表未來。'])wrap(s,M,8.8,PW-2*M,{color:soft})

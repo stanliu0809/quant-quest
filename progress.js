@@ -16,6 +16,12 @@ const LEVER='槓桿交易',leverOpen=()=>unlockAll||save.armies.length>0,mapShow
 const shownRegions=()=>regions.filter(r=>r!==LEVER||leverOpen())
 /* ATR 天數。舊存檔沒有這一項，視為 14。 */
 const ATRS=[14,21,28,35,42,49,56,63,70],atrOf=o=>ATRS.includes(+o.atr)?+o.atr:14,stopGear=o=>o.stop+' 倍 ATR('+atrOf(o)+')'
+/* 布林通道：均線期數與標準差倍數，只有魔法師用得到。舊存檔沒有這兩項，視為 20 期、2 倍。 */
+const BB_DAYS=[10,15,20,25,30,35,40,50,60],BB_WIDTHS=[1,1.5,2,2.5,3]
+const bbOf=o=>o.role==='Orbit'?[BB_DAYS.includes(+o.ma)?+o.ma:20,BB_WIDTHS.includes(+o.sd)?+o.sd:2]:null
+const bbPart=o=>{const b=bbOf(o);return b?{ma:b[0],sd:b[1]}:{}}
+const bbKey=o=>{const b=bbOf(o);return b&&b.join()!=='20,2'?'B'+b.join('x'):''}
+const gearOf=o=>stopGear(o)+(bbOf(o)?'・布林('+bbOf(o).join(', ')+')':'')
 /* 後續關卡的參數掃描：先手動帶一位夥伴完成那一關，不論績效，就會開啟。 */
 const levelScanOpen=n=>unlockAll||save.scans.includes(n)
 function finishLevel(n){
@@ -30,14 +36,14 @@ function recordRun(r){
  persist()
  return !maps&&mapsOpen()?'maps':!scan&&scanOpen()?'scan':''
 }
-const memberKey=o=>[o.role,o.market,o.stop,o.tf,o.end,...(atrOf(o)===14?[]:['A'+o.atr])].join('|')
+const memberKey=o=>[o.role,o.market,o.stop,o.tf,o.end,...(atrOf(o)===14?[]:['A'+o.atr]),...(bbKey(o)?[bbKey(o)]:[])].join('|')
 const findMember=o=>save.members.find(m=>memberKey(m)===memberKey(o))
 const level=m=>Math.max(1,Math.min(99,Math.round(nowOf(m).test.sharpe*20)))
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
 function newMember(r,name){
  const o=r.options,cut=s=>({sharpe:s.metrics.夏普值,mdd:s.metrics.MDD,cagr:s.metrics.CAGR,trades:s.metrics.交易次數,gain:s.returnPct})
  const line=r.segments.flatMap(s=>{const n=40;return Array.from({length:n},(_,i)=>Math.round(s.equity[Math.round(i*(s.equity.length-1)/(n-1))]))})
- return {id:newId(),name,role:o.role,market:o.market,mapName:mapName(o.market),region:regionOf(o.market),stop:o.stop,atr:atrOf(o),tf:o.tf,end:o.end,own:!builtinMaps.has(o.market),joined:new Date().toLocaleDateString('sv-SE'),currency:r.currency,train:cut(r.segments[0]),test:cut(r.segments[1]),line}
+ return {id:newId(),name,role:o.role,market:o.market,mapName:mapName(o.market),region:regionOf(o.market),stop:o.stop,atr:atrOf(o),...bbPart(o),tf:o.tf,end:o.end,own:!builtinMaps.has(o.market),joined:new Date().toLocaleDateString('sv-SE'),currency:r.currency,train:cut(r.segments[0]),test:cut(r.segments[1]),line}
 }
 function cleanSave(x){
  if(!x||typeof x!=='object'||!Array.isArray(x.members))throw Error('這不是量化冒險誌的團隊檔。')
@@ -63,7 +69,7 @@ function cleanSave(x){
  const members=x.members.slice(0,20000).map(m=>{
  const train=seg(m?.train),test=seg(m?.test)
  if(!train||!test||!roles[m.role]||!tfNames[m.tf]||!(m.stop>=1&&m.stop<=6)||!/^\d{4}-\d{2}-\d{2}$/.test(m.end))return null
- return {id:str(m.id,40),name:str(m.name,10)||'無名',role:m.role,market:str(m.market,24),mapName:str(m.mapName,40),region:str(m.region,20),stop:+m.stop,atr:atrOf(m),tf:m.tf,end:m.end,own:!!m.own,joined:str(m.joined,10),currency:str(m.currency,5),train,test,line:cleanLine(m.line),...cleanQuest(m.quest)}
+ return {id:str(m.id,40),name:str(m.name,10)||'無名',role:m.role,market:str(m.market,24),mapName:str(m.mapName,40),region:str(m.region,20),stop:+m.stop,atr:atrOf(m),...bbPart(m),tf:m.tf,end:m.end,own:!!m.own,joined:str(m.joined,10),currency:str(m.currency,5),train,test,line:cleanLine(m.line),...cleanQuest(m.quest)}
  }).filter(Boolean)
  /* 舊版自動取的名字改成騎兵1、砲兵1……，玩家自己取的名字保留。 */
  const auto=/^(疾風|逐浪|青鋒|追雲|長纓|破曉|震山|赤焰|驚雷|鐵壁|星盤|月潮|靜水|紫煙|歸塵)\d*$/,taken=new Set(members.map(m=>m.name)),last={}

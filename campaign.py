@@ -236,11 +236,11 @@ def battle(d,sig,role,stop_mult,reward,cfg,tf,middle,guard=None):
 class Camp:
     def __init__(self,options,m,bars,vault=None):
         self.vault=vault if vault is not None else {}
-        self.role=options.get('role');self.tf=str(options.get('tf'));self.stop=float(options.get('stop',0));self.atr=X.atr_of(options)
+        self.role=options.get('role');self.tf=str(options.get('tf'));self.stop=float(options.get('stop',0));self.atr=X.atr_of(options);self.bb=X.bb_of(options)
         if self.role not in W.STRATEGIES or self.tf not in X.TIMEFRAMES or not 1<=self.stop<=6:raise ValueError('夥伴的基本裝備無效。')
         self.m=m
-        k=(self.tf,self.atr)
-        if k not in bars:bars[k]=X.bars_for(m,self.tf,self.atr)
+        k=(self.tf,self.atr,self.bb)
+        if k not in bars:bars[k]=X.bars_for(m,self.tf,self.atr,self.bb)
         self.d=bars[k]
         self.sig=X.signals_for(self.m,self.d,self.role);self.masks={}
         t=self.m['dates'];a,b,c=[np.datetime64(self.m[k]) for k in ('start','middle','end')]
@@ -257,7 +257,7 @@ class Camp:
             raw,day=self.vault_of(code);key=(code,self.tf)
             if key not in self.vault:self.vault[key]=defense_prices(raw,self.d,self.tf)
             guard=(*self.vault[key],np.datetime64(self.m['start']))
-        W.ATR_PERIOD=self.atr
+        X.tune(self.atr,self.bb)
         cash,pos,ent,halts,dq=battle(self.d,sig,self.role,self.stop,1.5 if self.role=='Breach' else np.nan,cfg,self.tf,self.m['middle'],guard)
         eq=W.daily_equity(self.d,cash,pos,self.m['day'])
         if code:      # 每日收盤時手上的防禦資產，用它當天的收盤價計算
@@ -310,7 +310,7 @@ def ground(path,options,progress):
     X.set_rules(_KEPT['m'],options);_KEPT['vault']['path']=str(Path(path).with_name('defense.csv'))
     return _KEPT
 def camp_for(path,options,progress):
-    g=ground(path,options,progress);who=(options.get('role'),str(options.get('tf')),float(options.get('stop',0)),X.atr_of(options))
+    g=ground(path,options,progress);who=(options.get('role'),str(options.get('tf')),float(options.get('stop',0)),X.atr_of(options),X.bb_of(options))
     if g.get('who')!=who:g.update(camp=Camp(options,g['m'],g['bars'],g['vault']),who=who)
     return g['camp']
 

@@ -35,7 +35,7 @@ function unitSheet(m){
  const row=(n,a,b)=>'<tr><th scope="row">'+n+'</th><td>'+a+'</td><td>'+b+'</td></tr>'
  return '<aside class="parchment unit-sheet"><div class="sheet-body"><div class="unit-head">'+sprite(m.role,'happy',formOf(m))+'<div><span class="unit-lv">Lv.'+level(m)+'</span><h3>'+escapeHtml(m.name)+'</h3><p>'+m.role+' ・ '+roles[m.role].job+'</p></div></div>'
  +'<form id="renameForm"><label for="unitName">名稱</label><input id="unitName" maxlength="10" value="'+escapeHtml(m.name)+'" autocomplete="off"><button>改名</button></form>'
- +'<dl class="unit-gear"><div><dt>地圖</dt><dd>'+escapeHtml(m.market)+' ・ '+escapeHtml(m.mapName)+'</dd></div><div><dt>警戒距離</dt><dd>'+stopGear(m)+'</dd></div><div><dt>出征頻率</dt><dd>'+tfNames[m.tf]+'</dd></div><div><dt>遠征結束日</dt><dd>'+m.end+'</dd></div>'+(kept.length?'<div><dt>已帶上</dt><dd>'+kept.map(escapeHtml).join('、')+'</dd></div>':'')+'</dl>'
+ +'<dl class="unit-gear"><div><dt>地圖</dt><dd>'+escapeHtml(m.market)+' ・ '+escapeHtml(m.mapName)+'</dd></div><div><dt>警戒距離</dt><dd>'+stopGear(m)+'</dd></div>'+(bbOf(m)?'<div><dt>布林通道</dt><dd>'+bbOf(m)[0]+' 期均線・'+bbOf(m)[1]+' 倍標準差</dd></div>':'')+'<div><dt>出征頻率</dt><dd>'+tfNames[m.tf]+'</dd></div><div><dt>遠征結束日</dt><dd>'+m.end+'</dd></div>'+(kept.length?'<div><dt>已帶上</dt><dd>'+kept.map(escapeHtml).join('、')+'</dd></div>':'')+'</dl>'
  +'<div class="unit-path">'+[2,3,4,5].map(n=>'<span class="'+(m.quest?.[n]?.done?'on':'')+'">'+LEVEL[n].no.trim()+'</span>').join('')+'<em>'+(next>LAST?'五關全部完成':'下一站　'+LEVEL[next].name)+'</em></div>'
  +'<table><thead><tr><td></td><th scope="col">練功</th><th scope="col">實戰</th></tr></thead><tbody>'+row('夏普徽章',format(x.train.sharpe),format(x.test.sharpe))+row('最大損失',format(x.train.mdd,1)+'%',format(x.test.mdd,1)+'%')+row('年化收穫',format(x.train.cagr,1)+'%',format(x.test.cagr,1)+'%')+row('出擊次數',x.train.trades,x.test.trades)+'</tbody></table>'+spark(x.line)+'</div>'
  +'<div class="sheet-foot"><button class="primary" id="toQuest" '+(levelsOpen()?'':'disabled')+'>'+(!levelsOpen()?'集滿三名夥伴，開啟第 II 關':next>LAST?'回顧關卡':'前往第'+LEVEL[next].no+'關')+'</button>'+(next>LAST||!levelsOpen()?'':levelScanOpen(next)?'<button class="secondary sheet-scan" id="sheetScan">第'+LEVEL[next].no+'關參數掃描</button>':'<p class="sheet-lock">'+LOCK+'手動完成第'+LEVEL[next].no+'關，就會開啟參數掃描</p>')+'<div class="unit-more">'+(next>2&&next<=LAST?'<button class="secondary" id="toReview">回顧關卡</button>':'')+'<button class="secondary" id="deploy">重打第 I 關</button><button class="secondary" id="leave">'+(leaving?'確定離隊？再按一次':'請他離隊')+'</button></div></div></aside>'
@@ -75,7 +75,7 @@ function teamScene(){
  if(!m.own&&!FIRST_MAPS.includes(m.market)&&!mapsOpen()){message('這張地圖還藏著，完成 '+MAPS_AT+' 次出征後就能帶他前往。');return}
  if(!m.own&&!mapShown(m.market)){message('這張地圖目前還不能前往。');return}
  if(!tfOpen(m.tf)){message('這位夥伴的出征頻率目前還不能用來重打第 I 關。');return}
- role=m.role;stop=m.stop;atr=atrOf(m);tf=m.tf;end=m.end;$('missionEnd').value=m.end;result=null
+ role=m.role;stop=m.stop;atr=atrOf(m);if(bbOf(m))[bbDays,bbWidth]=bbOf(m);tf=m.tf;end=m.end;$('missionEnd').value=m.end;result=null
  market=m.market;region=m.own?OWN:m.region
  if(!available()){lastError='請先重新載入 '+m.market+' 的行情，再帶 '+m.name+' 出征。';if(m.own&&!fileBank.has(m.market))market='0050';return go('map')}
  go('gate')
@@ -86,7 +86,7 @@ function freeName(role,taken){let i=1;while(taken.has(roles[role].job+i))i++;ret
 function recruit(){
  const o=result.options,had=findMember(o);if(had)return openTeam(had.id)
  $('recruitArt').innerHTML=sprite(o.role,'happy')
- $('recruitInfo').textContent=o.role+' '+roles[o.role].job+' ・ '+o.market+' '+mapName(o.market)+' ・ '+stopGear(o)+' ・ '+tfNames[o.tf]
+ $('recruitInfo').textContent=o.role+' '+roles[o.role].job+' ・ '+o.market+' '+mapName(o.market)+' ・ '+gearOf(o)+' ・ '+tfNames[o.tf]
  $('recruitName').value=freeName(o.role,new Set(save.members.map(m=>m.name)));$('recruit').showModal();$('recruitName').select()
 }
 $('recruitForm').onsubmit=e=>{

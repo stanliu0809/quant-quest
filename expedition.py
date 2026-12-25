@@ -62,6 +62,16 @@ def atr_of(o):
     if v not in ATRS:raise ValueError('ATR 天數無效。')
     return int(v)
 
+BB_DAYS=(10,15,20,25,30,35,40,50,60)   # 布林通道的均線期數，單位是出征頻率的 K 棒
+BB_WIDTHS=(1,1.5,2,2.5,3)              # 上下軌離均線幾倍標準差
+BB=(20,2.0)
+def bb_of(o,role=None):
+    """只有魔法師用得到，其他角色一律回傳原本的 20 期、2 倍。"""
+    if (role or o.get('role'))!='Orbit':return BB
+    n,k=o.get('ma',BB[0]),o.get('sd',BB[1])
+    if n not in BB_DAYS or k not in BB_WIDTHS:raise ValueError('布林通道設定無效。')
+    return int(n),float(k)
+
 MIN_TRAIN=1.0    # 練功區夏普值至少要有的數字
 MAX_DECAY=.5     # 練功到實戰，夏普值最多下滑多少
 def set_rules(m,options):
@@ -110,9 +120,14 @@ def prepare(path,options,progress):
         bh_train=W.seg_metrics(bh,active.index.values,np.datetime64(start),np.datetime64(middle)),
         bh_test=W.seg_metrics(bh,active.index.values,np.datetime64(middle),np.datetime64(end))),options)
 
-def bars_for(m,tf,atr=14):
-    W.ATR_PERIOD=atr      # 指標與暖身長度都用這個天數
-    bars=W.resample(m['raw'].loc[m['raw'].index<m['end']],tf)
+def tune(atr,bb):
+    """指標與暖身長度都用這組天數。"""
+    W.ATR_PERIOD=atr;W.ORBIT_PERIOD,W.ORBIT_STD=bb
+
+def bars_for(m,tf,atr=14,bb=BB):
+    tune(atr,bb);kept=m.setdefault('kept',{})      # 同一張地圖的 K 棒只合成一次
+    if tf not in kept:kept[tf]=W.resample(m['raw'].loc[m['raw'].index<m['end']],tf)
+    bars=kept[tf]
     if bars is None:raise ValueError('這份行情無法合成所選週期，請改用較細的原始分 K。')
     if len(bars)<120:raise ValueError('所選週期不足 120 根 K 棒，請補足歷史資料。')
     d=W.indicators(bars)
@@ -160,22 +175,26 @@ def scan(path,options,progress=lambda x:None):
     stops=sorted({float(x) for x in options.get('stops',[])})
     tfs=[t for t in TIMEFRAMES if t in options.get('tfs',TIMEFRAMES)]
     atrs=sorted({atr_of(dict(atr=x)) for x in options.get('atrs',[14])})
-    if not roles or not tfs or not stops or not atrs or len(stops)>11 or not all(1<=x<=6 for x in stops):raise ValueError('掃描設定無效。')
+    bbs=sorted({bb_of(dict(ma=n,sd=k),'Orbit') for n in options.get('mas',[BB[0]]) for k in options.get('sds',[BB[1]])})
+    if not roles or not tfs or not stops or not atrs or not bbs or len(stops)>11 or not all(1<=x<=6 for x in stops):raise ValueError('掃描設定無效。')
     m=prepare(path,options,progress)
     segs=[np.where((m['dates']>=np.datetime64(a))&(m['dates']<np.datetime64(b)))[0] for a,b in ((m['start'],m['middle']),(m['middle'],m['end']))]
-    total=len(tfs)*len(atrs)*len(roles)*len(stops);done=0;rows=[];skipped=[]
+    plan=[(role,bb) for role in roles for bb in (bbs if role=='Orbit' else [BB])]
+    total=len(tfs)*len(atrs)*len(plan)*len(stops);done=0;rows=[];skipped=[]
     for tf,atr in ((t,a) for t in tfs for a in atrs):
-        progress(f'{done} / {total} 組')
-        done+=len(roles)*len(stops)
-        try:d=bars_for(m,tf,atr)
-        except ValueError:
-            if tf not in skipped:skipped.append(tf)
-            continue
-        for role in roles:
-            sig=signals_for(m,d,role)
+        ready={}
+        for role,bb in plan:
+            progress(f'{done} / {total} 組')
+            done+=len(stops)
+            if tf in skipped:continue
+            try:
+                if bb not in ready:ready[bb]=bars_for(m,tf,atr,bb)
+            except ValueError:
+                skipped.append(tf);continue
+            d=ready[bb];tune(atr,bb);sig=signals_for(m,d,role)
             for stop in stops:
                 equity,train,test,_,reasons=fight(m,d,sig,role,stop)
-                row=dict(role=role,tf=tf,stop=stop,atr=atr,passed=not reasons,reasons=reasons)
+                row=dict(role=role,tf=tf,stop=stop,atr=atr,**(dict(ma=bb[0],sd=bb[1]) if role=='Orbit' else {}),passed=not reasons,reasons=reasons)
                 for name,x,idx in (('train',train,segs[0]),('test',test,segs[1])):
                     e=equity[idx]
                     row[name]=dict(sharpe=x['夏普值'],mdd=x['MDD'],cagr=x['CAGR'],trades=x['交易次數'],gain=(e[-1]/e[0]-1)*100)
@@ -198,7 +217,7 @@ def run(path,options,progress=lambda x:None):
     m0=m;start,middle,end,dates=m['start'],m['middle'],m['end'],m['dates']
     dropped,gap,currency=m['dropped'],m['gap'],m['currency']
     progress('角色依既定規則出征')
-    d=bars_for(m,tf,atr_of(options))
+    d=bars_for(m,tf,atr_of(options),bb_of(options))
     equity,train,test,train_ok,reasons=fight(m,d,signals_for(m,d,role),role,stop)
     passed=not reasons
     progress('結算戰利品與夏普徽章')
