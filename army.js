@@ -12,7 +12,7 @@ function armyEnd(){const n={};for(const m of veterans())n[m.end]=(n[m.end]||0)+1
 const armyPool=()=>{const e=armyEnd();return veterans().filter(m=>m.end===e&&canScan(m))}
 const offKey=m=>m.role+'|'+m.market
 const armyPeople=()=>armyPool().filter(m=>!army.off.has(offKey(m)))
-function openArmy(){if(busy||!veterans().length)return;lastError='';army.step=army.res&&army.res.list?.length?'list':'pick';go('army')}
+function openArmy(){if(busy||!veterans().length||briefing(6,openArmy))return;lastError='';army.step=army.res&&army.res.list?.length?'list':'pick';go('army')}
 const n1=v=>format(v,1)+'%',cf=v=>format(Math.abs(v)<.005?0:v)
 
 /* ---------- 選擇候選夥伴 ---------- */

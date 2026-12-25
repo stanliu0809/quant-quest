@@ -40,7 +40,7 @@ function message(t){lastError=t;const el=$('error');if(el){el.textContent=t;el.h
 function identity(){
  teamBadge();levelBar()
  $('teamBtn').disabled=$('scanBtn').disabled=busy
- $('identity').hidden=!role||scene==='cover'||scene==='welcome'||scene==='role'||scene==='team'||scene==='scan'||scene==='quest'||scene==='qscan'||scene==='review'||scene==='army'||scene==='report'
+ $('identity').hidden=!role||scene==='cover'||scene==='welcome'||scene==='brief'||scene==='role'||scene==='team'||scene==='scan'||scene==='quest'||scene==='qscan'||scene==='review'||scene==='army'||scene==='report'
  $('identityRole').innerHTML=role?portrait()+'<span>'+role+' ・ '+roles[role].job+'</span>':''
  $('identityMap').innerHTML=scene==='map'?'<span class="mini-label">下一步</span>選擇冒險地圖':'<span class="mini-label">地圖</span>'+'<span class="identity-region">'+escapeHtml(regionOf())+'</span>'+escapeHtml(market)+' ・ '+escapeHtml(mapName())
  $('identityGear').textContent=['role','map','camp'].includes(scene)?'':stopGear({stop,atr})+'　｜　出征頻率 '+tfNames[tf]
@@ -59,8 +59,8 @@ function go(next){
  const reached=['role','map','camp','gate'].indexOf(next)
  if(reached>=0)furthest=Math.max(furthest,reached)
  scene=next;if(['role','map','camp','gate','train','test'].includes(next))homeScene=next
- document.body.dataset.scene=next;document.querySelector('.chapter').textContent=next==='quest'||next==='qscan'?'第'+LEVEL[next==='quest'?quest.n:qs.n].no+'關・'+LEVEL[next==='quest'?quest.n:qs.n].name:next==='review'?'回顧關卡':next==='army'||next==='report'?'第 VI 關・組建軍隊':'第 I 關・初次遠征';identity();render();$('stage').focus({preventScroll:true});window.scrollTo({top:0,behavior:'smooth'})
- $('live').textContent=({cover:'封面',welcome:'歡迎詞',role:'選擇角色',map:'選擇地圖',camp:'設定營地',gate:'準備出征',battle:'正在出征',train:'練功區戰績',test:'實戰區戰績',team:'我的團隊',scan:'參數掃描',quest:'後續關卡',review:'回顧關卡',army:'組建軍隊',report:'軍隊報告書',qscan:'後續關卡參數掃描'})[scene]
+ document.body.dataset.scene=next;document.querySelector('.chapter').textContent=next==='brief'?'第'+LEVEL[brief.n].no+'關・'+LEVEL[brief.n].name:next==='quest'||next==='qscan'?'第'+LEVEL[next==='quest'?quest.n:qs.n].no+'關・'+LEVEL[next==='quest'?quest.n:qs.n].name:next==='review'?'回顧關卡':next==='army'||next==='report'?'第 VI 關・組建軍隊':'第 I 關・初次遠征';identity();render();$('stage').focus({preventScroll:true});window.scrollTo({top:0,behavior:'smooth'})
+ $('live').textContent=({cover:'封面',welcome:'歡迎詞',brief:'關卡說明',role:'選擇角色',map:'選擇地圖',camp:'設定營地',gate:'準備出征',battle:'正在出征',train:'練功區戰績',test:'實戰區戰績',team:'我的團隊',scan:'參數掃描',quest:'後續關卡',review:'回顧關卡',army:'組建軍隊',report:'軍隊報告書',qscan:'後續關卡參數掃描'})[scene]
 }
 function notice(){return '<p id="error" class="notice" role="alert" '+(lastError?'':'hidden')+'>'+escapeHtml(lastError)+'</p>'}
 function builtMeta(){return fileMeta.get(market)||builtinMaps.get(market)}
@@ -128,10 +128,11 @@ function render(){
  if(scene==='cover'){
  s.innerHTML='<div class="cover"><div class="cover-book"><svg class="cover-ring" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="#e9cf86"><circle cx="200" cy="200" r="192" stroke-width="1.5"/><circle cx="200" cy="200" r="180" stroke-width="4" stroke-dasharray="2 14"/><circle cx="200" cy="145" r="100"/><circle cx="152" cy="228" r="100"/><circle cx="248" cy="228" r="100"/><path d="M200 8v384M8 200h384" stroke-dasharray="1 9"/></g></svg><span class="cover-glow"></span><img src="cover.webp" alt="量化冒險日誌">'+Array.from({length:18},(_,i)=>'<i class="spark" style="left:'+(i*53%112-6)+'%;top:'+(20+i*37%82)+'%;animation-delay:-'+(i*.7%6).toFixed(1)+'s;animation-duration:'+(4+i%5)+'s;--z:'+(5+i%4*3)+'px"></i>').join('')+'</div><button class="primary cover-start" id="coverStart">開始</button></div>'
  $('coverStart').onclick=()=>{const c=document.querySelector('.cover');if(c.classList.contains('open'))return;c.classList.add('open');setTimeout(()=>{if(scene==='cover')go('welcome')},matchMedia('(prefers-reduced-motion:reduce)').matches?0:750)}
+ }else if(scene==='brief'){briefScene()
  }else if(scene==='welcome'){
  const team=save.members.length
- s.innerHTML='<div class="welcome parchment"><p class="eyebrow">量化冒險日誌</p><h1>'+(team?'歡迎回來，冒險者。':'歡迎，冒險者。')+'</h1><p>市場是一片廣闊的大陸，有順風的草原，也有突然來襲的風暴。</p><p>在這裡，帶你前進的是規則，運氣幫不上忙。<br>先選一位夥伴，陪他練功，再送他上戰場，看他能不能站穩腳步。</p><p>闖過六道關卡，騎兵、砲兵與魔法師會在你的旗下集結。</p><p class="welcome-vow">接下來，你將打造一支屬於自己的量化軍隊。</p><div class="welcome-trio">'+Object.keys(roles).map(k=>Art.hero(k,'happy')).join('')+'</div><div class="welcome-actions">'+(team?'<button class="secondary" id="welcomeTeam">我的團隊</button>':'')+'<button class="primary" id="welcomeGo">踏上旅程</button></div><small>所有戰績都來自歷史回測，不代表未來。</small></div>'
- $('welcomeGo').onclick=()=>{go('role');setTimeout(maybeCoach,450)}
+ s.innerHTML='<div class="welcome parchment"><p class="eyebrow">量化冒險日誌</p><h1>'+(team?'歡迎回來，量化冒險者。':'歡迎，量化冒險者。')+'</h1><p>市場是一片廣闊的大陸，有順風的草原，也有突然來襲的風暴。</p><p>我們需要一支屬於自己的量化軍隊，<br>順風時穩步前行，風暴來襲時也能臨危不亂。</p><p>先選一位夥伴，陪他練功，再送他上戰場，看他能不能站穩腳步。</p><p class="welcome-vow">闖過六道關卡，你的策略組合將在你的旗下集結。</p><div class="welcome-trio">'+Object.keys(roles).map(k=>Art.hero(k,'happy')).join('')+'</div><div class="welcome-actions">'+(team?'<button class="secondary" id="welcomeTeam">我的團隊</button>':'')+'<button class="primary" id="welcomeGo">踏上旅程</button></div><small>所有戰績都來自歷史回測，不代表未來。</small></div>'
+ $('welcomeGo').onclick=()=>{const next=()=>{go('role');setTimeout(maybeCoach,450)};if(!briefing(1,next))next()}
  if($('welcomeTeam'))$('welcomeTeam').onclick=()=>openTeam()
  }else if(scene==='role'){
  s.innerHTML='<div class="scene">'+heading('步驟 1　選擇角色','選擇你的冒險夥伴','三種戰鬥方式，選一位陪你踏上遠征。')+'<div class="role-grid">'+Object.entries(roles).map(([k,r],i)=>'<div class="role-slot"><button class="parchment role-card '+(role===k?'selected':'')+'" data-role="'+k+'" aria-pressed="'+(role===k)+'"><span class="order">0'+(i+1)+'</span><span class="selected-mark">'+(role===k?'✓':'')+'</span>'+Art.hero(k)+'<h2>'+k+'<span>'+r.job+'</span></h2><p class="strategy">'+r.sub+'</p><p class="description">'+r.text+'</p></button><button type="button" class="role-intro" data-intro="'+k+'">角色介紹</button></div>').join('')+'</div><div class="scene-actions"><button class="primary" id="chooseRole" '+(!role?'disabled':'')+'>帶著角色出發</button></div><p class="caption">第 I 關・選好角色，再決定要去哪張地圖。</p></div>'

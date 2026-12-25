@@ -7,7 +7,7 @@ const canScan=m=>m.own?fileBank.has(m.market):true
 const hasTools=(m,n)=>n!==2||/^\d+$/.test(m.tf)||m.tf==='D'
 const waitGroups=()=>{const g=new Map();for(const m of waiting(qs.n))if(canScan(m)){if(!g.has(m.market))g.set(m.market,[]);g.get(m.market).push(m)}return [...g].map(([k,l])=>[k,l.sort((a,b)=>level(b)-level(a))])}
 function openQScan(n,from){
- if(busy||!levelsOpen()||!levelScanOpen(n))return
+ if(busy||!levelsOpen()||!levelScanOpen(n)||briefing(n,()=>openQScan(n,from)))return
  if(scene!=='qscan')qs.from=from||scene
  if(qs.n!==n||!qs.out||qs.saved)Object.assign(qs,{n,out:null,show:null,choice:{},saved:null,people:new Set(waiting(n).filter(canScan).map(m=>m.id)),fams:new Set(TOOLS[n].map(x=>x[0]))})
  lastError='';go('qscan')

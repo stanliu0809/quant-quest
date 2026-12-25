@@ -1,13 +1,35 @@
 /* 第 II 到第 V 關：帶著第 I 關通關的夥伴，先練功選設定，鎖定後才揭曉實戰，最後決定保留或拿掉。 */
 'use strict'
 const LEVEL={
- 1:{no:' I ',name:'創建角色',icon:'<path d="M30 8l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1Z"/>'},
+ 1:{no:' I ',name:'創建角色',aim:'選角色、地圖和裝備，前四年練功，後四年實戰。',icon:'<path d="M30 8l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1Z"/>'},
  2:{no:' II ',name:'出征時刻表',part:'time',icon:'<circle cx="30" cy="27" r="18"/><path d="M30 15v12l8 5"/>',aim:'試著限制出征時間，看看是否真的有幫助。',text:'先看沒有任何限制的戰績，再逐一加入時間限制比較。限制只管什麼時候可以進場，出場不受影響。',motto:'有證據才保留，沒有幫助就拿掉。',plain:'不加時間限制'},
  3:{no:' III ',name:'守住戰果',part:'tools',icon:'<path d="M14 46V9M14 10h30l-7 9 7 9H14"/>',aim:'比較不同收兵方式，能不能改善戰績。',text:'先一次試一種工具。確認效果後，可以從不同工具各選一項，試算組合。R 是進場時的停損距離，賺到 1R 就是獲利等於停損距離。',motto:'收兵太早，也可能錯過後面的收穫。',plain:'照原本規則收兵'},
  4:{no:' IV ',name:'戰場偵查',part:'regime',icon:'<circle cx="26" cy="23" r="14"/><path d="M36 33l13 13M19 24l5 5 9-11"/>',aim:'找出適合角色出場的戰況，再決定是否出征。',text:'ADX 看趨勢強不強，EMA 看長期方向。門檻只差一點，戰績可能差很多，要連同附近的設定一起看，不能只挑最好看的那一個。',motto:'找到適合的戰況，也要確認判斷方式夠穩定。',plain:'不看戰況，有訊號就出征'},
  5:{no:' V ',name:'軍資管理',part:'risk',icon:'<path d="M22 12h16l-4 8h-8ZM26 20Q10 32 14 44q16 5 32 0 4-12-12-24"/><path d="M30 27v13M25 31h8q3 3-3 3t-3 4h8"/>',aim:'決定每次承擔多少風險，每天最多出征幾次。',text:'營地警戒距離決定價格走到哪裡要停損。單次出征預算決定這筆交易預計承擔多少資金風險。預算越小，買的張數越少。',motto:'提高風險可能增加獲利，也會放大損失，不能只看最後賺多少。',plain:'每次用全部資金'},
- 6:{no:' VI ',name:'組建軍隊',icon:'<path d="M30 47V7M30 8h15l-5 6 5 6H30M14 47V17M14 18h11M46 47V26M46 27h9l-4 4 4 4h-9M14 18h-9l4 4-4 4h9"/><path d="M8 47h44"/>'}}
+ 6:{no:' VI ',name:'組建軍隊',aim:'騎兵、砲兵、魔法師各選一位，組成漲跌不同步的軍隊。',icon:'<path d="M30 47V7M30 8h15l-5 6 5 6H30M14 47V17M14 18h11M46 47V26M46 27h9l-4 4 4 4h-9M14 18h-9l4 4-4 4h9"/><path d="M8 47h44"/>'}}
 const LAST=5
+/* 每一關開始前的關卡說明：課程主題，以及這一關回測的目的。 */
+const GOALS={
+ 1:['三大策略','讓每個機器人運作起來，進行第一次誠實的測試，找到預設策略有效的市場和時間範圍。'],
+ 2:['交易時間','讓每個機器人更聰明地判斷何時進行交易，並用它從未見過的數據來證明這一點。'],
+ 3:['出場管理','改進每個機器人退出交易的方式。'],
+ 4:['市場環境判斷','教導每個機器人只在適當的市場條件下進行交易，並在重大新聞發佈時退出交易。'],
+ 5:['多商品風控','每個機器人同時在多個市場運行，並遵守自營公司的風險規則：一天內損失不得超過 4%，總損失不得超過 8%。'],
+ 6:['C-BOT 全境指揮官','將這三種策略結合起來，形成一個超級機器人 Trinity，它可以根據每個市場的當前情緒選擇合適的策略。']}
+let brief=null,briefed=0
+/* 換到另一關時先看說明，再接著做原本要做的事。同一關換夥伴不重複顯示。回傳 true 表示已經轉到說明頁。 */
+function briefing(n,next,again){
+ if(briefed===n&&!again)return false
+ brief={n,next,from:scene==='brief'?brief.from:scene};lastError='';go('brief');return true
+}
+/* 盡量在標點後換行，不拆開詞語。 */
+const clauses=t=>t.split(/(?<=[，：])/).map(x=>'<span>'+x+'</span>').join('')
+function briefScene(){
+ const {n,next,from}=brief,L=LEVEL[n],[title,goal]=GOALS[n]
+ $('stage').innerHTML='<div class="scene"><section class="brief parchment"><span class="brief-mark">'+levelIcon(n)+'</span><p class="eyebrow">第'+L.no+'關・'+L.name+'</p><h1>'+title+'</h1><h2>回測的目的</h2><p class="brief-goal">'+clauses(goal)+'</p><p class="brief-task"><b>這一關要做的事</b>'+clauses(L.aim)+'</p><div class="welcome-actions"><button class="secondary" id="briefBack">返回</button><button class="primary" id="briefGo">開始第'+L.no+'關</button></div></section></div>'
+ $('briefBack').onclick=()=>go(from)
+ $('briefGo').onclick=()=>{briefed=n;scene=from;next()}
+}
 let quest=null,questBack='team'
 const levelIcon=n=>'<svg viewBox="0 0 60 52" aria-hidden="true">'+LEVEL[n].icon+'</svg>'
 /* 每完成一關進化一次，最多四次。 */
@@ -20,8 +42,9 @@ function nowOf(m,below=99){const kept=[5,4,3,2].find(n=>n<below&&m.quest?.[n]?.d
 const keptLabels=m=>[2,3,4,5].flatMap(n=>m.quest?.[n]?.done&&m.quest[n].kept?m.quest[n].labels:[])
 function openQuest(id,n){
  const m=save.members.find(x=>x.id===id);if(busy||!m||!levelsOpen())return
- if(!['quest','qscan','review','army','report'].includes(scene))questBack=scene
  n=Math.min(n||nextLevel(m),nextLevel(m),LAST)
+ if(!m.quest?.[n]?.done&&briefing(n,()=>openQuest(id,n)))return
+ if(!['quest','qscan','review','army','report'].includes(scene))questBack=scene
  quest={id,n,step:m.quest?.[n]?.done?'view':'train',train:null,picks:{},combo:null,battle:null,redo:false}
  quest.picks=picksOf(m,n)
  lastError='';go('quest');if(quest.step==='train')questLoad()
@@ -65,8 +88,12 @@ async function questCancel(){
 /* 最上方的關卡列：每一頁都看得到。團隊未滿三名夥伴時，第 II 關之後是鎖住的。 */
 const LOCK='<svg class="lock" viewBox="0 0 20 24" aria-hidden="true"><path d="M5 11V7a5 5 0 0 1 10 0v4" fill="none"/><rect x="3" y="11" width="14" height="11" rx="2"/></svg>'
 function levelState(n){
- const here=scene==='quest'?quest?.n:scene==='qscan'?qs.n:['army','report'].includes(scene)?6:['team','scan','review'].includes(scene)?0:1,on=n===here,m=scene==='quest'?questMember():scene==='review'?reviewMember():null
- if(n===1)return {on,done:!on&&!!save.members.length,note:on?'進行中':save.members.length?'✓ 完成':'可挑戰',act:on?null:()=>{lastError='';go(backTo(homeScene))}}
+ if(scene==='brief'&&n===brief.n)return {on:true,note:'關卡說明'}
+ const s=stateOf(n);if(s.on&&scene!=='battle'&&!(scene==='quest'&&quest.step==='battle'))s.act=()=>{const from=scene;briefing(n,()=>go(from),true)};return s
+}
+function stateOf(n){
+ const here=scene==='brief'?brief.n:scene==='quest'?quest?.n:scene==='qscan'?qs.n:['army','report'].includes(scene)?6:['team','scan','review'].includes(scene)?0:1,on=n===here,m=scene==='quest'?questMember():scene==='review'?reviewMember():null
+ if(n===1)return {on,done:!on&&!!save.members.length,note:on?'進行中':save.members.length?'✓ 完成':'可挑戰',act:()=>{const next=()=>{lastError='';go(backTo(homeScene))};if(!briefing(1,next))next()}}
  if(n>LAST){
  const k=veterans().length
  return k?{on,done:!on&&!!save.armies.length,note:save.armies.length?'✓ 已獲徽章':k+' 位可編隊',act:scene==='army'?null:openArmy}:{locked:1,note:'未開啟',tip:'<b>組建軍隊</b>至少一位夥伴完成第 I 到第 V 關，就會開啟。'}
@@ -90,7 +117,7 @@ function toLevel(n,choose){
 function levelBar(){
  const bar=$('levels'),tip=$('levelTip'),focus=bar.contains(document.activeElement)?document.activeElement.dataset.level:0,hide=()=>{tip.hidden=true}
  hide()
- bar.innerHTML=[1,2,3,4,5,6].map(n=>{const s=levelState(n);return '<button type="button" data-level="'+n+'" class="'+(s.on?'on':s.locked?'locked':s.done?'done':'')+'" '+(busy?'disabled ':'')+(s.on?'aria-current="step" ':'')+(s.locked?'aria-disabled="true" aria-describedby="levelTip"':'')+'>'+levelIcon(n)+'<b>第'+LEVEL[n].no+'關<small>'+(s.locked?LOCK:'')+s.note+'</small></b><span>'+LEVEL[n].name+'</span></button>'}).join('')
+ bar.innerHTML=[1,2,3,4,5,6].map(n=>{const s=levelState(n);return '<button type="button" data-level="'+n+'" class="'+(s.on?'on':s.locked?'locked':s.done?'done':'')+'" '+(busy?'disabled ':'')+(s.on?'aria-current="step" ':'')+(s.on&&s.act?'title="再看一次關卡說明" ':'')+(s.locked?'aria-disabled="true" aria-describedby="levelTip"':'')+'>'+levelIcon(n)+'<b>第'+LEVEL[n].no+'關<small>'+(s.locked?LOCK:'')+s.note+'</small></b><span>'+LEVEL[n].name+'</span></button>'}).join('')
  bar.querySelectorAll('button').forEach(b=>{
  const s=levelState(+b.dataset.level)
  const show=()=>{
