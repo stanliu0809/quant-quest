@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>量化冒險誌｜台股 ETF 六關遠征</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div><strong>✥　量化冒險誌</strong><div><a href="classic.html">新手練習</a><button id="help">冒險指南</button></div></div></nav>
+<main><header><b>✦　台股 ETF　✦</b><h1>六關遠征</h1></header>
+<div id="trail"></div>
+<div class="pair"><section><h2 id="heading"></h2><p id="brief"></p>
+<div id="cards"></div><p id="hint"></p>
+<div id="mission" hidden></div></section>
+<section><h2>出征設定</h2>
+<div class="row"><label for="period">回測期間</label><select id="period"><option value="fixed">原版十年期間</option><option value="common">各檔共同月份</option></select></div>
+<div id="dates"></div>
+<div class="row"><label for="who">職業檢視</label><select id="who"><option value="">全隊</option><option value="Aero">Aero ・ 騎兵</option><option value="Breach">Breach ・ 砲兵</option><option value="Orbit">Orbit ・ 魔法師</option></select></div>
+<div class="row"><label for="sym">地圖檢視</label><select id="sym"><option value="">全部 ETF</option></select></div>
+<input type="file" id="csv" accept=".csv" multiple hidden><button id="pick">＋　選取台股 ETF 行情 CSV</button>
+<small id="source"></small>
+<button class="primary" id="go"></button><div role="status" id="msg"></div>
+<div class="bottom"><button id="stop" hidden>中止回測</button><button id="reset" hidden>重新出征</button><button id="save" hidden>匯出戰報</button><button id="open">讀取戰報</button><input hidden type="file" accept=".json" id="reportFile"></div></section></div>
+<section id="result" hidden></section>
+<footer>訓練 50%　◆　驗證 25%　◆　最終確認 25%</footer>
+</main>
+<dialog id="guide"><form method="dialog"><button style="float:right">關閉 ×</button></form><h2>冒險指南</h2>
+<h3>從選角到組隊</h3>新手練習保留舊版手動選角與 50 / 50 回測。六關遠征會自動測試所有可用職業，選單只用來篩選戰報。每一檔 ETF 獨立計算，起始資金 100 萬元，整張、只做多、每邊成本 0.3%。
+<h3>準備地圖</h3>以代號命名 UTF-8 CSV，例如 0050.csv。使用 Datetime 或 Date、Time 搭配 Open、High、Low、Close；Volume 請用股數。未提供量時，原程式略過流動性檢查。建議用台灣時間、開盤標記的 5 分 K、15 分 K 或日 K。每檔只選一份。預設從 2016/12/01 至 2026/11/30，可改用共同月份，至少 12 個月。起迄各容許 31 日落差，涵蓋率與同批最長資料比較。
+<h3>第一關判定</h3>訓練與驗證分別至少 15 和 5 筆，先按穩健夏普值挑選候選，再按驗證分數排序。最終穩健要求訓練與驗證夏普值均至少 0.3、確認至少 0.5、從驗證下滑不超過 0.5、相鄰參數驗證夏普值中位數至少達自身一半、確認回撤不大於長期持有。
+<h3>晉級規則</h3>第二至五關只讓前關穩健者參加。第六關從第一關有參數的職業獨立出發。確認段只用來判定。前關判定影響晉級，跨關重複使用同一確認期間，無法視為多次獨立驗證。
+<h3>保存進度</h3>重整前請匯出 JSON 戰報。重新讀取可檢視已完成的關卡和下載 CSV，若要繼續運算，需重新選行情從頭跑。資料只做歷史模擬。</dialog>
+<script src="game.js"></script></body></html>
