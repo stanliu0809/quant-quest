@@ -56,7 +56,7 @@ def read_market(path,us,progress=lambda x:None):
 SERIAL=0   # 每次重新讀行情就加一，讓 campaign 知道暫存是否還能用
 TIMEFRAMES=('15','30','60','90','120','135','240','D','2D','3D','W')
 
-ATRS=(14,21,28,35,42,49,56,63,70)   # ATR 天數，單位是出征頻率的 K 棒
+ATRS=(5,7,10,14,21,28,35,42,49,56,63,70,77,84)   # ATR 天數，單位是出征頻率的 K 棒。頁面開放 7 到 84，5 和 10 只留給舊夥伴
 def atr_of(o):
     v=o.get('atr',14)
     if v not in ATRS:raise ValueError('ATR 天數無效。')
@@ -66,20 +66,22 @@ BB_DAYS=(10,15,20,25,30,35,40,50,60)   # 布林通道的均線期數，單位是
 BB_WIDTHS=(1,1.5,2,2.5,3)              # 上下軌離均線幾倍標準差
 BB=(20,2.0)
 def bb_of(o,role=None):
-    """只有魔法師用得到，其他角色一律回傳原本的 20 期、2 倍。"""
+    """只有 Orbit 用得到，其他角色一律回傳原本的 20 期、2 倍。"""
     if (role or o.get('role'))!='Orbit':return BB
     n,k=o.get('ma',BB[0]),o.get('sd',BB[1])
     if n not in BB_DAYS or k not in BB_WIDTHS:raise ValueError('布林通道設定無效。')
     return int(n),float(k)
 
-MIN_TRAIN=1.0    # 練功區夏普值至少要有的數字
+MIN_TRAIN=1.0    # 樣本內練功區夏普值至少要有的數字
 MAX_DECAY=.5     # 練功到實戰，夏普值最多下滑多少
+LIMITS=('train','mddTrain','test','mddTest','decay')      # 玩家可以更改的條件，沒有更改的沿用原本的條件
 def set_rules(m,options):
     """通關條件的比較基準。bench 是 0050 長期持有在兩區的成績；沒有提供時，改用這張地圖自己的長期持有。"""
     b=options.get('bench')
     if b:hold=lambda x:dict(name='0050 長期持有',sharpe=float(x['sharpe']),mdd=float(x['mdd']),cagr=float(x['cagr']))
     else:b,hold=dict(train=m['bh_train'],test=m['bh_test']),lambda x:dict(name='同期長期持有',sharpe=x['夏普值'],mdd=x['MDD'],cagr=x['CAGR'])
     m['bench_train'],m['bench']=hold(b['train']),hold(b['test'])
+    m['limits']={k:float(v) for k,v in (options.get('limits') or {}).items() if k in LIMITS and np.isfinite(float(v))}
     return m
 
 def prepare(path,options,progress):
@@ -141,15 +143,39 @@ def signals_for(m,d,role):
     return sig
 
 def judge(m,train,test):
-    """第 I 關的通關判定，後續關卡也沿用。"""
-    a,b,reasons=m['bench_train'],m['bench'],[]
-    if not train['夏普值']>=MIN_TRAIN:reasons.append('練功區夏普徽章未達 1.00')
-    if not train['MDD']<a['mdd']:reasons.append('練功區最大損失沒有低於 '+a['name'])
+    """第 I 關的通關判定，後續關卡也沿用。網頁的 judgeRules（web/progress.js）是同一套規則，要一起改。"""
+    a,b,own,reasons=m['bench_train'],m['bench'],m.get('limits') or {},[]
+    def sharpe(zone,key,x,need,name):
+        v=own.get(key)
+        if v is None:
+            if not x>=need:reasons.append(f'{zone}夏普值未達 {name}')
+        elif not round(x,2)>=v:reasons.append(f'{zone}夏普值未達 {v:.2f}')
+    def mdd(zone,key,x,hold):
+        v=own.get(key)
+        if v is None:
+            if not x<hold['mdd']:reasons.append(f"{zone}最大跌幅沒有低於 {hold['name']}")
+        elif not round(x,1)<=v:reasons.append(f'{zone}最大跌幅超過 {v:.1f}%')
+    sharpe('樣本內練功區','train',train['夏普值'],MIN_TRAIN,f'{MIN_TRAIN:.2f}');mdd('樣本內練功區','mddTrain',train['MDD'],a)
     train_ok=not reasons
-    if not test['夏普值']>=b['sharpe']:reasons.append('實戰區夏普徽章未達 '+b['name'])
-    if not test['MDD']<b['mdd']:reasons.append('實戰區最大損失沒有低於 '+b['name'])
-    if not train['夏普值']-test['夏普值']<=MAX_DECAY:reasons.append('夏普徽章從練功到實戰下滑超過 0.50')
+    sharpe('樣本外實戰區','test',test['夏普值'],b['sharpe'],b['name']);mdd('樣本外實戰區','mddTest',test['MDD'],b)
+    v=own.get('decay');gap=train['夏普值']-test['夏普值']
+    if not (gap<=MAX_DECAY if v is None else round(gap,2)<=v):reasons.append(f'夏普值從練功到實戰下滑超過 {MAX_DECAY if v is None else v:.2f}')
     return train_ok,reasons
+
+def trade_profits(d,cash,pos,entries):
+    """每筆交易的損益（已扣成本），依進場順序。最後還沒出場的，用最後一根收盤價計算。
+    同時只有一筆持倉，所以一筆的損益＝下一次進場前的現金－這一次進場前的現金。"""
+    if not len(entries):return np.array([])
+    i=np.searchsorted(d.index.values,entries);k=np.maximum(i-1,0)
+    before=np.where(i>0,cash[k]+pos[k]*d.open.values[i]*(1-W.COST_PER_SIDE),float(W.CAPITAL))
+    return np.diff(np.r_[before,cash[-1]+pos[-1]*d.close.values[-1]])
+
+NO_LOSS=9999.0      # 有獲利、完全沒有虧損的交易時，獲利因子算不出來，用這個數字代表
+def profit_factor(profits,entries,a,b):
+    """獲利因子＝賺錢交易的總獲利 ÷ 賠錢交易的總虧損。交易算在進場的那一區。"""
+    x=profits[(entries>=a)&(entries<b)] if len(profits) else profits
+    win,loss=x[x>0].sum(),-x[x<0].sum()
+    return None if not len(x) else float(win/loss) if loss>0 else NO_LOSS if win>0 else 0.0
 
 def fight(m,d,sig,role,stop):
     """一組設定的回測與判定。"""
@@ -158,6 +184,8 @@ def fight(m,d,sig,role,stop):
     start,middle,end=[np.datetime64(m[k]) for k in ('start','middle','end')]
     train=W.seg_metrics(equity,m['dates'],start,middle,entries)
     test=W.seg_metrics(equity,m['dates'],middle,end,entries)
+    profits=trade_profits(d,cash,pos,entries)
+    train['獲利因子'],test['獲利因子']=profit_factor(profits,entries,start,middle),profit_factor(profits,entries,middle,end)
     train_ok,reasons=judge(m,train,test)
     return equity,train,test,train_ok,reasons
 
@@ -197,11 +225,11 @@ def scan(path,options,progress=lambda x:None):
                 row=dict(role=role,tf=tf,stop=stop,atr=atr,**(dict(ma=bb[0],sd=bb[1]) if role=='Orbit' else {}),passed=not reasons,reasons=reasons)
                 for name,x,idx in (('train',train,segs[0]),('test',test,segs[1])):
                     e=equity[idx]
-                    row[name]=dict(sharpe=x['夏普值'],mdd=x['MDD'],cagr=x['CAGR'],trades=x['交易次數'],gain=(e[-1]/e[0]-1)*100)
+                    row[name]=dict(sharpe=x['夏普值'],mdd=x['MDD'],cagr=x['CAGR'],trades=x['交易次數'],pf=x['獲利因子'],gain=(e[-1]/e[0]-1)*100)
                 if not reasons:row['line']=[round(float(v)) for idx in segs for v in equity[idx][np.linspace(0,len(idx)-1,40).round().astype(int)]]
                 rows.append(row)
     progress('整理掃描結果')
-    return json.dumps(clean(dict(options=options,rows=rows,skipped=skipped,currency=m['currency'],buyHold=dict(sharpe=m['bh_test']['夏普值'],mdd=m['bh_test']['MDD']))),ensure_ascii=False,allow_nan=False)
+    return json.dumps(clean(dict(options=options,rows=rows,skipped=skipped,currency=m['currency'],hold=dict(train=dict(sharpe=m['bench_train']['sharpe'],mdd=m['bench_train']['mdd']),test=dict(sharpe=m['bench']['sharpe'],mdd=m['bench']['mdd'])),buyHold=dict(sharpe=m['bh_test']['夏普值'],mdd=m['bh_test']['MDD']))),ensure_ascii=False,allow_nan=False)
 
 def run(path,options,progress=lambda x:None):
     if isinstance(options,str):options=json.loads(options)
@@ -220,9 +248,9 @@ def run(path,options,progress=lambda x:None):
     d=bars_for(m,tf,atr_of(options),bb_of(options))
     equity,train,test,train_ok,reasons=fight(m,d,signals_for(m,d,role),role,stop)
     passed=not reasons
-    progress('結算戰利品與夏普徽章')
+    progress('結算戰績')
     segments=[]
-    for label,a,b,m,baseline in [('練功區',start,middle,train,m['bh_train']),('實戰區',middle,end,test,m['bh_test'])]:
+    for label,a,b,m,baseline in [('樣本內練功區',start,middle,train,m['bh_train']),('樣本外實戰區',middle,end,test,m['bh_test'])]:
         indices=np.where((dates>=np.datetime64(a))&(dates<np.datetime64(b)))[0]
         e=equity[indices]
         draw=(1-e/np.maximum.accumulate(e))*100
@@ -230,8 +258,8 @@ def run(path,options,progress=lambda x:None):
         selected=np.unique(np.r_[np.arange(0,len(e),max(1,len(e)//520)),len(e)-1])
         segments.append(dict(name=label,start=str(a.date()),end=str((b-pd.Timedelta(days=1)).date()),metrics=m,buyHold=baseline,returnPct=ret,peak=float(np.max(e)),low=float(np.min(e)),startGold=float(e[0]),endGold=float(e[-1]),dates=[str(pd.Timestamp(dates[indices[i]]).date()) for i in selected],equity=e[selected].tolist(),drawdown=draw[selected].tolist()))
     all_indices=np.where((dates>=np.datetime64(start))&(dates<np.datetime64(end)))[0]
-    summary=pd.DataFrame([dict(區域=s['name'],開始=s['start'],結束=s['end'],夏普徽章=s['metrics']['夏普值'],最大損失=s['metrics']['MDD'],年化報酬=s['metrics']['CAGR'],區間報酬=s['returnPct'],進場次數=s['metrics']['交易次數']) for s in segments]).to_csv(index=False)
-    curve=pd.DataFrame(dict(日期=dates[all_indices],金幣淨值=equity[all_indices])).to_csv(index=False)
+    summary=pd.DataFrame([dict(區域=s['name'],開始=s['start'],結束=s['end'],夏普值=s['metrics']['夏普值'],最大跌幅=s['metrics']['MDD'],CAGR=s['metrics']['CAGR'],總報酬率=s['returnPct'],進場次數=s['metrics']['交易次數'],獲利因子=s['metrics']['獲利因子']) for s in segments]).to_csv(index=False)
+    curve=pd.DataFrame(dict(日期=dates[all_indices],帳戶淨值=equity[all_indices])).to_csv(index=False)
     out=dict(version=2,options=options,period=[str(x.date()) for x in (start,middle,end)],segments=segments,passed=passed,trainPassed=train_ok,reasons=reasons,emotion='happy' if passed else 'sad',dropped=dropped,maxDataGapDays=gap,currency=currency,capital=W.CAPITAL,cost=.003,thresholds=dict(train=MIN_TRAIN,test=m0['bench']['sharpe'],decay=MAX_DECAY),exports=dict(summary=summary,curve=curve))
     return json.dumps(clean(out),ensure_ascii=False,allow_nan=False)
 
