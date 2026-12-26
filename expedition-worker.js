@@ -3,10 +3,10 @@
 const PYODIDE='https://cdn.jsdelivr.net/pyodide/v0.29.3/full/'
 let ready
 async function boot(files,say){
- say('首次出征，正在準備 Python 引擎（約需下載 20 MB）')
+ say('首次出征，正在準備戰場（約需下載 20 MB）')
  importScripts(PYODIDE+'pyodide.js')
  const py=await loadPyodide({indexURL:PYODIDE})
- say('正在載入 pandas 與 NumPy')
+ say('正在整理行囊')
  await py.loadPackage(['numpy','pandas'])
  py.FS.mkdirTree('/quest/engine');py.FS.mkdirTree('/quest/data')
  for(const f of files){

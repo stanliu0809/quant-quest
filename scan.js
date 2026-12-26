@@ -1,4 +1,4 @@
-/* 參數掃描：一張地圖，比較角色 × 出征頻率 × 警戒距離，通關的配置可一次收入團隊。 */
+/* 參數掃描：一張地圖，比較角色 × 出征頻率 × 警戒距離，通關的配置可一次加入我的軍隊。 */
 'use strict'
 let scanRole='',scanAtr=0,scanBB='',scanEdit=false,scan=null,scanBusy=false,scanView='test',scanPick=null,scanSaved=null,scanRunning=null
 /* 勾選狀態。地圖預設只選目前這張，其他全選。 */
@@ -7,7 +7,7 @@ const choices=()=>({maps:scanGroups().flatMap(g=>g[1]),roles:Object.keys(roles),
 const scanGroups=()=>(mapsOpen()?[...shownRegions(),OWN].map(r=>[r,mapsIn(r)]):[['初始地圖',FIRST_MAPS],[OWN,mapsIn(OWN)]]).map(([r,l])=>[r,l.filter(m=>available(m))]).filter(g=>g[1].length)
 const chosen=k=>choices()[k].filter(v=>picks[k].has(v))
 const SCAN_MAX=400000,mage=()=>picks.roles.has('Orbit')
-/* 布林通道的組合只有魔法師要算。 */
+/* 布林通道的組合只有 Orbit要算。 */
 const perMap=()=>(chosen('roles').length-mage()+(mage()?chosen('mas').length*chosen('sds').length:0))*chosen('tfs').length*chosen('stops').length*chosen('atrs').length
 const scanKey=r=>r.role+'|'+r.tf+'|'+r.stop+'|'+atrOf(r)+'|'+bbKey(r)
 let scanFrom='role'
@@ -18,85 +18,99 @@ function openScan(){
  scanFrom=scene==='quest'||scene==='qscan'?'team':scene==='team'?teamBack:scene==='battle'?(result?'test':'gate'):scene
  scanSaved=null;lastError='';if(!role&&scanFrom!=='role')role='Aero'
  if(!chosen('maps').length&&available())picks.maps.add(market)
- go('scan')
- const first=$('pickMaps').querySelector('.tick input:checked');if(first)$('pickMaps').scrollTop=first.getBoundingClientRect().top-$('pickMaps').getBoundingClientRect().top-90
+ scanRegion='';go('scan')
 }
 const scanOptions=(x,r)=>({role:r.role,market:x.market,stop:r.stop,atr:atrOf(r),...bbPart(r),tf:r.tf,end:scan.end})
 function scanMember(x,r,name){
  const m=x.market
- return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name,role:r.role,market:m,mapName:mapName(m),region:regionOf(m),stop:r.stop,atr:atrOf(r),...bbPart(r),tf:r.tf,end:scan.end,own:!builtinMaps.has(m),joined:new Date().toLocaleDateString('sv-SE'),currency:x.currency,train:r.train,test:r.test,line:r.line}
+ return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name,role:r.role,market:m,mapName:mapName(m),region:regionOf(m),stop:r.stop,atr:atrOf(r),...bbPart(r),tf:r.tf,end:scan.end,own:!builtinMaps.has(m),joined:new Date().toLocaleDateString('sv-SE'),currency:x.currency,train:r.train,test:r.test,line:r.line||[]}
 }
 const passes=x=>x.rows.filter(r=>r.passed)
-/* 勾選區 */
-const tick=(k,v,label)=>'<label class="tick"><input type="checkbox" data-pick="'+k+'" value="'+escapeHtml(v)+'" '+(picks[k].has(v)?'checked':'')+'><span>'+label+'</span></label>'
-const pickHead=(k,title)=>'<div class="pick-head"><h2>'+title+'</h2><span data-count="'+k+'"></span><div><button type="button" data-all="'+k+'">全選</button>/<button type="button" data-none="'+k+'">全不選</button></div></div>'
+/* 勾選頁：左邊先選市場再勾地圖，右邊每一項一行。選取是綠色加打勾，沒選是白色。 */
+let scanRegion=''
+const pill=(k,v,label)=>'<label class="pill"'+(k==='maps'?' title="'+escapeHtml(v+' '+mapName(v))+'"':'')+'><input type="checkbox" data-pick="'+k+'" value="'+escapeHtml(v)+'" '+(picks[k].has(v)?'checked':'')+'><span>'+label+'</span></label>'
+const allBtn=(k,label)=>'<button type="button" class="all-btn" data-toggle="'+k+'" aria-label="'+label+'，全選或全不選">全選</button>'
+const optRow=(k,label,html)=>'<div class="opt-row" role="group" aria-label="'+label+'" data-row="'+k+'"><b>'+label+'</b><div class="opts">'+html+'</div>'+allBtn(k,label)+'</div>'
+const regionMaps=()=>scanGroups().find(g=>g[0]===scanRegion)?.[1]||[]
 function scanForm(){
- const c=choices(),off=scanBusy?'disabled':''
- return '<section class="parchment scan-setup"><div class="scan-form"><fieldset '+off+' aria-label="地圖">'+pickHead('maps','地圖')+'<div class="pick-maps" id="pickMaps">'+scanGroups().map(([r,l])=>'<label class="pick-region"><input type="checkbox" data-region-pick="'+escapeHtml(r)+'"><span>'+escapeHtml(r)+' <small>'+l.length+' 張</small></span></label><div class="ticks">'+l.map(m=>tick('maps',m,'<b>'+escapeHtml(m)+'</b>'+escapeHtml(mapName(m)))).join('')+'</div>').join('')+'</div></fieldset><div class="scan-side"><fieldset '+off+' aria-label="角色">'+pickHead('roles','角色')+'<div class="ticks">'+c.roles.map(k=>tick('roles',k,roles[k].job)).join('')+'</div></fieldset><fieldset '+off+' aria-label="出征頻率">'+pickHead('tfs','出征頻率')+'<div class="ticks">'+c.tfs.map(k=>tick('tfs',k,tfNames[k])).join('')+'</div>'+'</fieldset><fieldset '+off+' aria-label="警戒距離">'+pickHead('stops','警戒距離（ATR 倍數）')+'<div class="ticks">'+c.stops.map(k=>tick('stops',k,k+'<em class="unit"> 倍</em>')).join('')+'</div></fieldset><fieldset '+off+' aria-label="ATR 天數">'+pickHead('atrs','ATR 天數')+'<div class="ticks">'+c.atrs.map(k=>tick('atrs',k,k)).join('')+'</div></fieldset><div class="bb-picks" id="bbPicks"><fieldset '+off+' aria-label="布林均線期數">'+pickHead('mas','布林均線')+'<div class="ticks">'+c.mas.map(k=>tick('mas',k,k)).join('')+'</div></fieldset><fieldset '+off+' aria-label="布林標準差倍數">'+pickHead('sds','標準差')+'<div class="ticks">'+c.sds.map(k=>tick('sds',k,k)).join('')+'</div></fieldset></div></div></div></section>'
+ const c=choices(),groups=scanGroups();if(!groups.some(g=>g[0]===scanRegion))scanRegion=(groups.find(g=>g[1].some(m=>picks.maps.has(m)))||groups[0])[0]
+ const row=(k,label,f=v=>v)=>optRow(k,label,c[k].map(v=>pill(k,v,f(v))).join(''))
+ return '<section class="parchment setup"><div class="setup-maps"><h2><i>1</i>地圖<small data-count="maps"></small>'+allBtn('maps','全部地圖')+'</h2><div class="setup-pick"><div class="setup-regions" role="group" aria-label="市場">'+groups.map(([r,l])=>'<button type="button" data-region-tab="'+escapeHtml(r)+'" aria-pressed="'+(r===scanRegion)+'">'+escapeHtml(r)+'<small></small></button>').join('')+'</div><div class="setup-list"><div class="setup-tools"><b>'+escapeHtml(scanRegion)+'</b>'+allBtn('region',scanRegion)+'</div><div class="setup-ticks" id="pickMaps">'+regionMaps().map(m=>pill('maps',m,'<b>'+escapeHtml(m)+'</b>'+escapeHtml(mapName(m)))).join('')+'</div></div></div></div>'
+ +'<div class="setup-side"><h2><i>2</i>角色與頻率</h2>'+row('roles','角色',k=>roles[k].job)+row('tfs','出征頻率',k=>tfNames[k])+'<h2><i>3</i>裝備</h2>'+row('stops','ATR 倍數')+row('atrs','ATR 天數')+'<div id="bbPicks">'+row('mas','布林均線',v=>v+'MA')+row('sds','標準差',v=>v+'倍')+'</div></div></section>'
 }
 function countPicks(){
- const c=choices()
- for(const k of Object.keys(picks))document.querySelector('[data-count="'+k+'"]').textContent='已選 '+chosen(k).length+' / '+c[k].length
- for(const [r,l] of scanGroups()){const box=[...document.querySelectorAll('[data-region-pick]')].find(b=>b.dataset.regionPick===r),n=l.filter(m=>picks.maps.has(m)).length;box.checked=n===l.length;box.indeterminate=n>0&&n<l.length}
- const maps=chosen('maps').length,n=maps*perMap(),lack=[['maps','地圖'],['roles','角色'],['tfs','出征頻率'],['stops','警戒距離'],['atrs','ATR 天數'],...(mage()?[['mas','布林均線'],['sds','標準差']]:[])].filter(([k])=>!chosen(k).length).map(x=>x[1])
- $('bbPicks').hidden=!mage();document.querySelector('.scan-form').classList.toggle('with-bb',mage());const over=!lack.length&&n>SCAN_MAX
- $('scanSum').innerHTML=over?'<b>共 '+n.toLocaleString()+' 組，太多了</b><small>一次最多 '+SCAN_MAX.toLocaleString()+' 組，請減少地圖或設定。</small>':lack.length?'請至少勾選一項'+lack.join('、'):'<b>共 '+n.toLocaleString()+' 組配置</b><small>'+maps+' 張地圖，每張 '+perMap()+' 組'+(maps>5?'。地圖較多，需要等一段時間，可隨時停止並保留已完成的結果。':'')+'</small>'
+ const c=choices(),full=(l,k)=>l.length>0&&l.every(v=>picks[k].has(v))
+ document.querySelector('[data-count="maps"]').textContent='已選 '+chosen('maps').length+' / '+c.maps.length+' 張'
+ document.querySelectorAll('[data-toggle]').forEach(b=>{const k=b.dataset.toggle;b.textContent=(k==='region'?full(regionMaps(),'maps'):full(c[k],k))?'全不選':'全選'})
+ for(const [r,l] of scanGroups()){const b=[...document.querySelectorAll('[data-region-tab]')].find(b=>b.dataset.regionTab===r),n=l.filter(m=>picks.maps.has(m)).length;b.lastElementChild.textContent=n?n+' / '+l.length:l.length;b.classList.toggle('some',n>0)}
+ const maps=chosen('maps').length,n=maps*perMap(),lack=[['maps','地圖'],['roles','角色'],['tfs','出征頻率'],['stops','ATR 倍數'],['atrs','ATR 天數'],...(mage()?[['mas','布林均線'],['sds','標準差']]:[])].filter(([k])=>!chosen(k).length).map(x=>x[1])
+ $('bbPicks').hidden=!mage();const over=!lack.length&&n>SCAN_MAX
+ $('scanSum').innerHTML=over?'<b>共 '+n.toLocaleString()+' 組，太多了</b><small>一次最多 '+SCAN_MAX.toLocaleString()+' 組，請減少地圖或設定。</small>':lack.length?'請至少勾選一項'+lack.join('、'):'<b>共 '+n.toLocaleString()+' 組配置</b><small>'+maps+' 張地圖，每張 '+perMap().toLocaleString()+' 組'+(maps>5?'。需要等一段時間，可隨時停止並保留結果。':'')+'</small>'
  $('scanGo').disabled=!scanBusy&&(!n||over)
 }
-/* 結果區 */
-function scanTables(x){
- const at=new Map(x.rows.map(r=>[scanKey(r),r]))
- const who=scan.roles.includes(scanRole)?scanRole:scan.roles.reduce((a,b)=>passes(x).filter(r=>r.role===b).length>passes(x).filter(r=>r.role===a).length?b:a)
- const bbs=who==='Orbit'?scan.mas.flatMap(a=>scan.sds.map(b=>({role:who,ma:a,sd:b}))):[],bn=b=>passes(x).filter(r=>r.role===who&&bbKey(r)===bbKey(b)).length,bb=bbs.find(b=>bbKey(b)===scanBB)||bbs.reduce((a,b)=>a&&bn(a)>=bn(b)?a:b,null)
- const hit=a=>passes(x).filter(r=>r.role===who&&atrOf(r)===a&&(!bb||bbKey(r)===bbKey(bb))).length,days=scan.atrs.includes(scanAtr)?scanAtr:scan.atrs.reduce((a,b)=>hit(b)>hit(a)?b:a)
- return '<div class="scan-tabs" role="group" aria-label="角色">'+scan.roles.map(k=>'<button data-who="'+k+'" aria-pressed="'+(k===who)+'">'+roles[k].job+'<small>'+passes(x).filter(r=>r.role===k).length+' 組通關</small></button>').join('')+(bbs.length>1?'<label class="bb-pick">布林通道<select id="scanBB">'+bbs.map(b=>'<option value="'+bbKey(b)+'" '+(b===bb?'selected':'')+'>'+b.ma+' 期・'+b.sd+' 倍（'+bn(b)+' 組通關）</option>').join('')+'</select></label>':'')+'</div>'+(scan.atrs.length>1?'<div class="scan-tabs atr-tabs" role="group" aria-label="ATR 天數"><span>ATR 天數</span>'+scan.atrs.map(a=>'<button data-days="'+a+'" aria-pressed="'+(a===days)+'">'+a+'<small>'+hit(a)+' 組</small></button>').join('')+'</div>':'')+[who].map(who=>'<h3 class="scan-role" hidden>'+sprite(who)+who+' ・ '+roles[who].job+'<small>通關 '+passes(x).filter(r=>r.role===who).length+' 組</small></h3><div class="scan-table"><table><thead><tr><th scope="col">出征頻率</th>'+scan.stops.map(s=>'<th scope="col">'+s+' 倍</th>').join('')+'</tr></thead><tbody>'+scan.tfs.map(tf=>'<tr><th scope="row">'+tfNames[tf]+'</th>'+scan.stops.map(s=>{
+/* 結果頁：左邊選地圖，右邊依序是角色與設定、成績表、選中那一格的完整成績。 */
+let scanOnly=true
+function scanFocus(x){
+ const p=passes(x),n=f=>p.filter(f).length,top=(l,f)=>l.reduce((a,b)=>a!==null&&n(f(a))>=n(f(b))?a:b,null)
+ const who=scan.roles.includes(scanRole)?scanRole:top(scan.roles,k=>r=>r.role===k)
+ const bbs=who==='Orbit'?scan.mas.flatMap(a=>scan.sds.map(b=>({role:who,ma:a,sd:b}))):[],same=b=>r=>r.role===who&&bbKey(r)===bbKey(b),bb=bbs.find(b=>bbKey(b)===scanBB)||top(bbs,same)
+ const at=a=>r=>r.role===who&&atrOf(r)===a&&(!bb||bbKey(r)===bbKey(bb)),days=scan.atrs.includes(scanAtr)?scanAtr:top(scan.atrs,at)
+ return {who,bbs,bb,days,n,same,at}
+}
+function scanTables(x,f){
+ const at=new Map(x.rows.map(r=>[scanKey(r),r])),{who,bbs,bb,days,n}=f
+ return '<div class="res-bar"><div class="seg" role="group" aria-label="角色">'+scan.roles.map(k=>'<button data-who="'+k+'" aria-pressed="'+(k===who)+'">'+roles[k].job+'<small>'+n(r=>r.role===k)+'</small></button>').join('')+'</div>'
+ +(scan.atrs.length>1?'<label>ATR 天數<select id="scanDays">'+scan.atrs.map(a=>'<option value="'+a+'" '+(a===days?'selected':'')+'>'+a+' 天（'+n(f.at(a))+' 組通關）</option>').join('')+'</select></label>':'')
+ +(bbs.length>1?'<label>布林通道<select id="scanBB">'+bbs.map(b=>'<option value="'+bbKey(b)+'" '+(b===bb?'selected':'')+'>'+bbText([b.ma,b.sd])+'（'+n(f.same(b))+' 組通關）</option>').join('')+'</select></label>':'')
+ +'<div class="seg view" role="group" aria-label="顯示成績"><button data-view="train" aria-pressed="'+(scanView==='train')+'">樣本內</button><button data-view="test" aria-pressed="'+(scanView==='test')+'">樣本外</button></div></div>'
+ +'<div class="scan-table"><table><thead><tr><th scope="col">夏普值</th>'+scan.stops.map(s=>'<th scope="col">'+s+' 倍</th>').join('')+'</tr></thead><tbody>'+scan.tfs.map(tf=>'<tr><th scope="row">'+tfNames[tf]+'</th>'+scan.stops.map(s=>{
  const r=at.get(scanKey({role:who,tf,stop:s,atr:days,...bb}));if(!r)return '<td>—</td>'
- const v=r[scanView].sharpe,ok=scanView==='test'?scan.rules.bench?.test.sharpe??.5:1
- return '<td><button class="'+(r.passed?'pass':!(v>=0)?'bad':v>=ok?'mid':'')+'" data-cell="'+scanKey(r)+'" aria-pressed="'+(scanPick===scanKey(r))+'" aria-label="'+tfNames[tf]+'，'+s+' 倍 ATR，夏普 '+format(v)+(r.passed?'，通關':'')+'">'+format(v)+'</button></td>'
- }).join('')+'</tr>').join('')+'</tbody></table></div>').join('')
+ const v=r[scanView].sharpe,ok=judgeRules(scan.rules,r.train,r.test,x.hold)[scanView==='test'?2:0].ok
+ return '<td><button class="'+(r.passed?'pass':!(v>=0)&&!ok?'bad':ok?'mid':'')+'" data-cell="'+scanKey(r)+'" aria-pressed="'+(scanPick===scanKey(r))+'" aria-label="'+tfNames[tf]+'，'+s+' 倍 ATR，夏普值 '+format(v)+(r.passed?'，通關':'')+'">'+format(v)+'</button></td>'
+ }).join('')+'</tr>').join('')+'</tbody></table></div>'
 }
 function freshPasses(){
  const have=new Set(save.members.map(memberKey))
  return scan.maps.flatMap(x=>passes(x).filter(r=>!have.has(memberKey(scanOptions(x,r)))).map(r=>[x,r]))
 }
 function scanResult(){
- const x=scan.maps.find(m=>m.market===scan.show)||scan.maps[0]
  const failed=scan.failed.length?'<p class="notice">'+scan.failed.length+' 張地圖無法掃描　'+scan.failed.map(f=>escapeHtml(f[0]+'：'+f[1])).join('　')+'</p>':''
- if(!x)return failed
- const all=scan.maps.reduce((n,m)=>n+m.rows.length,0),pass=scan.maps.reduce((n,m)=>n+passes(m).length,0),r=x.rows.find(y=>scanKey(y)===scanPick)
- const seg=s=>'夏普 '+format(s.sharpe)+'，最大損失 '+format(s.mdd,1)+'%，出擊 '+s.trades+' 次'
- const list=scan.maps.length>1?'<div class="scan-list" id="scanList"><table><thead><tr><th scope="col">地圖</th>'+scan.roles.map(k=>'<th scope="col">'+roles[k].job+'</th>').join('')+'<th scope="col">通關合計</th></tr></thead><tbody>'+[...scan.maps].sort((a,b)=>passes(b).length-passes(a).length).map(m=>{const p=passes(m);return '<tr class="'+(m===x?'on':'')+'"><td><button data-show="'+escapeHtml(m.market)+'" aria-pressed="'+(m===x)+'"><b>'+escapeHtml(m.market)+'</b> '+escapeHtml(mapName(m.market))+'</button></td>'+scan.roles.map(k=>'<td>'+p.filter(y=>y.role===k).length+'</td>').join('')+'<td class="sum">'+p.length+'</td></tr>'}).join('')+'</tbody></table></div>':''
- return failed+'<section class="parchment scan-out '+(list?'':'single')+'" id="scanOut"><p class="scan-total">'+(scan.stopped?'已停止，保留完成的 '+scan.maps.length+' 張地圖。':'')+'比較了 '+all.toLocaleString()+' 組配置，'+pass.toLocaleString()+' 組通關。'+(list?'點選地圖可以看細節。':'點選格子可以看完整成績。')+'</p>'+list+'<div class="scan-main"><div class="scan-top"><h2>'+escapeHtml(x.market)+' ・ '+escapeHtml(mapName(x.market))+'</h2><div class="scan-view" role="group" aria-label="顯示成績"><button type="button" class="rules-btn" id="rulesBtn">通關條件</button><button data-view="train" aria-pressed="'+(scanView==='train')+'">練功區</button><button data-view="test" aria-pressed="'+(scanView==='test')+'">實戰區</button></div></div>'+scanTables(x)
- +'<div class="scan-key"><span>格子裡是<b>'+(scanView==='test'?'實戰區':'練功區')+'的夏普值</b></span><span><i style="background:#2f6a48"></i>通關</span><span><i style="background:#dde5c3"></i>夏普達標，其他條件未過</span><span><i style="background:#eee4c7"></i>夏普未達標</span><span><i style="background:#ecd6c3"></i>夏普為負</span>'+(x.skipped.length?'<span>— 行情無法合成這個頻率</span>':'')+'</div>'
- +(r?'<div class="scan-pick" aria-live="polite"><b>'+r.role+' ・ '+gearOf(r)+' ・ '+tfNames[r.tf]+(r.passed?' ・ 通關':'')+'</b><span>練功　'+seg(r.train)+'</span><span>實戰　'+seg(r.test)+'</span>'+(r.reasons.length?'<span>未通過　'+r.reasons.map(escapeHtml).join('、')+'</span>':'')+'</div>':'')
+ if(!scan.maps.length)return failed
+ const sorted=scan.maps.map(m=>[m,passes(m).length]).sort((a,b)=>b[1]-a[1]),won=sorted.filter(m=>m[1]),only=scanOnly&&won.length>0&&won.length<sorted.length,shown=only?won:sorted
+ const x=(shown.find(([m])=>m.market===scan.show)||shown[0])[0],f=scanFocus(x),here=x.rows.filter(r=>r.role===f.who&&atrOf(r)===f.days&&(!f.bb||bbKey(r)===bbKey(f.bb)))
+ /* 沒有點選時，先顯示這張表裡最好的一組：有通關的優先，再比樣本外夏普值。 */
+ const r=here.find(y=>scanKey(y)===scanPick)||here.reduce((a,b)=>!a||b.passed-a.passed>0||b.passed===a.passed&&(b.test.sharpe??-9)>(a.test.sharpe??-9)?b:a,null);scanPick=r?scanKey(r):null
+ const list=scan.maps.length>1?'<div class="res-maps"><div class="res-title"><h2>地圖</h2>'+(won.length&&won.length<sorted.length?'<label class="pill"><input type="checkbox" id="scanOnly" '+(only?'checked':'')+'><span>只看有通關</span></label>':'')+'</div><div class="land-list" id="scanList">'+shown.map(([m,n])=>'<button type="button" class="land'+(n?'':' none')+'" data-show="'+escapeHtml(m.market)+'" aria-pressed="'+(m===x)+'"><span><b>'+escapeHtml(m.market)+'</b>'+escapeHtml(mapName(m.market))+'</span><em>'+n+' 組</em></button>').join('')+'</div></div>':''
+ const line=(t,s)=>'<tr><th scope="row">'+t+'</th><td>'+format(s.sharpe)+'</td><td>'+format(s.mdd,1)+'%</td><td>'+format(s.cagr,1)+'%</td><td>'+pfText(s.pf)+'</td><td>'+s.trades+' 次</td></tr>'
+ return failed+'<section class="parchment res '+(list?'':'single')+'" id="scanOut" data-map="'+escapeHtml(x.market)+'">'+list+'<div class="res-main"><div class="res-title"><h2>'+escapeHtml(x.market)+' '+escapeHtml(mapName(x.market))+'</h2><span>'+passes(x).length+' 組通關</span><div class="scan-key"><span><i style="background:#2f6a48"></i>通關</span><span><i style="background:#dde5c3"></i>只有夏普值達標</span><span><i style="background:#eee4c7"></i>未達標</span><span><i style="background:#ecd6c3"></i>負值</span></div></div>'+scanTables(x,f)
+ +(r?'<div class="res-pick" aria-live="polite"><div><em class="'+(r.passed?'ok':'')+'">'+(r.passed?'通關':'未通關')+'</em><b>'+roles[r.role].job+'　'+tfNames[r.tf]+'</b><span>'+gearOf(r)+'</span>'+(r.reasons.length?'<p>'+r.reasons.map(escapeHtml).join('、')+'</p>':'')+'</div><table><thead><tr><td></td><th scope="col">夏普值</th><th scope="col">最大跌幅 MDD</th><th scope="col">CAGR</th><th scope="col">PF</th><th scope="col">進場</th></tr></thead><tbody>'+line('樣本內',r.train)+line('樣本外',r.test)+'</tbody></table>'+(r.passed?save.members.some(m=>memberKey(m)===memberKey(scanOptions(x,r)))?'<button type="button" class="primary" disabled>✓ 已在我的軍隊</button>':'<button type="button" class="primary" id="scanOne">加入我的軍隊</button>':'<button type="button" class="primary" disabled>未通關，<br>無法加入</button>')+'</div>':'')
  +'</div></section>'
 }
 /* 結果頁底部的按鈕列 */
 function scanFoot(){
  const pass=scan.maps.reduce((n,m)=>n+passes(m).length,0),fresh=freshPasses().length
- return '<div class="scene-actions scan-start"><button class="secondary" id="scanBack">返回冒險</button><button class="secondary" id="scanAgain">重新勾選</button><p><b>'+(!pass?'這次沒有通關的配置':fresh?'通關配置 '+fresh+' 組'+(fresh<pass?'尚未儲存':''):'通關配置都已在團隊中')+'</b><small>'+(!storageOK?'瀏覽器空間不足，未能保存。請先匯出團隊，或復原後減少地圖。':pass?'大量配置中挑出的成績容易偏樂觀，優先看周圍也通關的格子。':'換一張地圖，或換一位角色再試試。')+'</small></p>'+'<button class="primary" id="scanSave" '+(fresh?'':'disabled')+'>一鍵儲存全部通關</button>'+'</div>'
+ return '<div class="scene-actions scan-start">'+backBtn('scanBack','返回冒險')+'<button class="secondary" id="scanAgain">重新勾選</button><button class="secondary" id="rulesBtn">通關條件</button><p><b>'+(!pass?'這次沒有通關的配置':fresh?'通關配置 '+fresh+' 組'+(fresh<pass?'尚未儲存':''):'通關配置都已在軍隊中')+'</b><small>'+(!storageOK?'瀏覽器空間不足，未能保存。請先匯出軍隊，或復原後減少地圖。':pass?'優先選周圍格子也通關的配置。':'換一張地圖，或換一位角色再試試。')+'</small></p>'+'<button class="primary" id="scanSave" '+(fresh?'':'disabled')+'>一鍵加入我的軍隊</button>'+'</div>'
 }
 function scanProg(){
  const p=scanRunning
- return '<p>第 '+(p.done+1)+' / '+p.total+' 張　<b>'+escapeHtml(p.market)+' '+escapeHtml(mapName(p.market))+'</b></p>'+batchBar(p.done,p.total)+'<small id="loadingMessage" role="status">準備行情資料…</small>'+(p.left?'<small>　大約還要 '+p.left+'</small>':'')
+ return '<p>第 '+(p.done+1)+' / '+p.total+' 張　<b>'+escapeHtml(p.market)+' '+escapeHtml(mapName(p.market))+'</b></p>'+batchBar(p.done,p.total,0,1,false,p.work)+'<small id="loadingMessage" role="status">準備行情資料…</small>'+'<small id="batchLeft"></small>'
 }
 const scanWait=()=>'<section class="parchment scan-wait">'+Art.arenas(scan.roles)+'<div id="scanProg">'+scanProg()+'</div></section>'
 /* 儲存後直接回到勾選頁，上方留一行結果，可以復原。離開這一頁就不再顯示。 */
-const savedBar=()=>scanSaved?'<div class="saved-bar" role="status"><b>✓ 已儲存 '+scanSaved.ids.length+' 位夥伴到我的團隊</b>'+(storageOK?'':'<span>瀏覽器空間不足，未能保存。請先匯出團隊。</span>')+'<button class="secondary" id="scanUndo">復原</button><button class="secondary" id="scanTeam">查看我的團隊</button></div>':''
+const savedBar=()=>scanSaved?'<div class="saved-bar" role="status"><b>✓ 已加入 '+scanSaved.ids.length+' 位夥伴到我的軍隊</b>'+(storageOK?'':'<span>瀏覽器空間不足，未能保存。請先匯出軍隊。</span>')+'<button class="secondary" id="scanUndo">復原</button><button class="secondary" id="scanTeam">查看我的軍隊</button></div>':''
 function scanScene(){
  if(scan&&!scanBusy&&!scanEdit&&scan.maps.length){
- $('stage').innerHTML='<div class="scene">'+heading('參數掃描','掃描結果','深綠色是通關的配置，點選格子可以看完整成績。')+scanResult()+scanFoot()+'</div>'
+ $('stage').innerHTML='<div class="scene">'+heading('參數掃描','掃描結果',(scan.stopped?'已停止，保留完成的部分。':'')+'比較了 '+scan.maps.reduce((n,m)=>n+m.rows.length,0).toLocaleString()+' 組配置，'+scan.maps.reduce((n,m)=>n+passes(m).length,0).toLocaleString()+' 組通關'+(isCustom(scan.rules)?'（自訂條件）':'')+'。')+scanResult()+scanFoot()+'</div>'
  $('scanBack').onclick=()=>{lastError='';go(backTo(scanFrom))};$('scanAgain').onclick=()=>{scanEdit=true;scanScene()}
  return bindResult()
  }
- $('stage').innerHTML='<div class="scene">'+(!scanBusy&&scanSaved?savedBar():heading('參數掃描','一次比較所有配置','勾選地圖、角色和裝備，看看哪些組合真的站得住。'))+(scanBusy?scanWait():scanForm())+notice()+(scan?.failed.length&&!scanBusy&&!scan.maps.length?scanResult():'')+'<div class="scene-actions scan-start"><button class="secondary" id="scanBack" '+(scanBusy?'disabled':'')+'>返回冒險</button>'+(scanBusy?'':'<button class="secondary" id="scanRules">通關條件</button>')+'<p id="scanSum"></p><button class="'+(scanBusy?'danger':'primary')+'" id="scanGo">'+(scanBusy?'停止掃描':'開始掃描')+'</button></div></div>'
+ $('stage').innerHTML='<div class="scene">'+(!scanBusy&&scanSaved?savedBar():heading('參數掃描','一次比較所有配置','勾選地圖、角色和裝備，看看哪些組合真的站得住。'))+(scanBusy?scanWait():scanForm())+notice()+(scan?.failed.length&&!scanBusy&&!scan.maps.length?scanResult():'')+'<div class="scene-actions scan-start">'+backBtn('scanBack','返回冒險',scanBusy)+(scanBusy?'':'<button class="secondary" id="scanRules">通關條件</button>')+'<p id="scanSum"></p><button class="'+(scanBusy?'danger':'primary')+'" id="scanGo">'+(scanBusy?'停止掃描':'開始掃描')+'</button></div></div>'
  if(scanBusy){$('scanGo').onclick=stopScan;return}
  bindSaved();countPicks();$('scanRules').onclick=()=>showRules()
  document.querySelectorAll('[data-pick]').forEach(b=>b.onchange=()=>{picks[b.dataset.pick][b.checked?'add':'delete'](b.value);countPicks()})
  const setAll=(k,values,on)=>{for(const v of values)picks[k][on?'add':'delete'](v);document.querySelectorAll('[data-pick="'+k+'"]').forEach(b=>{b.checked=picks[k].has(b.value)});countPicks()}
- document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>setAll(b.dataset.all,choices()[b.dataset.all],true))
- document.querySelectorAll('[data-none]').forEach(b=>b.onclick=()=>{picks[b.dataset.none].clear();setAll(b.dataset.none,[],false)})
- document.querySelectorAll('[data-region-pick]').forEach(b=>b.onchange=()=>setAll('maps',scanGroups().find(g=>g[0]===b.dataset.regionPick)[1],b.checked))
+ document.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{const k=b.dataset.toggle,l=k==='region'?regionMaps():choices()[k],p=k==='region'?'maps':k;setAll(p,l,!l.every(v=>picks[p].has(v)))})
+ document.querySelectorAll('[data-region-tab]').forEach(b=>b.onclick=()=>{scanRegion=b.dataset.regionTab;scanScene();still();[...document.querySelectorAll('[data-region-tab]')].find(x=>x.dataset.regionTab===scanRegion).focus({preventScroll:true})})
  $('scanGo').onclick=()=>scanBusy?stopScan():runScan()
  $('scanBack').onclick=()=>{lastError='';go(backTo(scanFrom))}
  bindResult()
@@ -104,7 +118,7 @@ function scanScene(){
 function redrawResult(){
  const a=document.activeElement?.dataset||{},top=$('scanList')?.scrollTop||0
  scanScene();still();if($('scanList'))$('scanList').scrollTop=top
- for(const k of ['cell','view','show','who','days'])if(a[k])[...document.querySelectorAll('[data-'+k+']')].find(b=>b.dataset[k]===a[k])?.focus({preventScroll:true})
+ for(const k of ['cell','view','show','who'])if(a[k])[...document.querySelectorAll('[data-'+k+']')].find(b=>b.dataset[k]===a[k])?.focus({preventScroll:true})
 }
 function bindSaved(){
  if($('scanUndo'))$('scanUndo').onclick=()=>{const ids=new Set(scanSaved.ids);save.members=save.members.filter(m=>!ids.has(m.id));scan=scanSaved.scan;scanSaved=null;scanEdit=false;persist();scanScene()}
@@ -114,29 +128,39 @@ function bindResult(){
  if(!$('scanOut'))return
  if($('rulesBtn'))$('rulesBtn').onclick=()=>showRules(null,true)
  const all=(k,f)=>document.querySelectorAll('[data-'+k+']').forEach(b=>b.onclick=()=>{f(b.dataset[k]);redrawResult()})
- all('view',v=>{scanView=v});all('cell',k=>{scanPick=k});all('show',m=>{scan.show=m;scanPick=null});all('who',k=>{scanRole=k;scanPick=null});if($('scanBB'))$('scanBB').onchange=e=>{scanBB=e.target.value;scanPick=null;redrawResult();$('scanBB').focus({preventScroll:true})};all('days',k=>{scanAtr=+k;scanPick=null})
+ all('view',v=>{scanView=v});all('cell',k=>{scanPick=k});all('show',m=>{scan.show=m;scanPick=null});all('who',k=>{scanRole=k;scanPick=null});if($('scanBB'))$('scanBB').onchange=e=>{scanBB=e.target.value;scanPick=null;redrawResult();$('scanBB').focus({preventScroll:true})};if($('scanDays'))$('scanDays').onchange=e=>{scanAtr=+e.target.value;scanPick=null;redrawResult();$('scanDays').focus({preventScroll:true})};if($('scanOnly'))$('scanOnly').onchange=e=>{scanOnly=e.target.checked;redrawResult();$('scanOnly')?.focus({preventScroll:true})}
+ if($('scanOne'))$('scanOne').onclick=()=>{
+ const x=scan.maps.find(m=>m.rows.some(r=>r.passed&&scanKey(r)===scanPick)&&$('scanOut').dataset.map===m.market),r=x?.rows.find(r=>scanKey(r)===scanPick);if(!r)return
+ const m=scanMember(x,r,freeName(r.role,new Set(save.members.map(m=>m.name))));save.members.push(m);persist();redrawResult();$('live').textContent=m.name+' 已加入我的軍隊。'
+ }
  if($('scanSave'))$('scanSave').onclick=()=>{
  const taken=new Set(save.members.map(m=>m.name)),list=freshPasses().map(([x,r])=>{const name=freeName(r.role,taken);taken.add(name);return scanMember(x,r,name)})
  save.members.push(...list);persist()
  scanSaved={ids:list.map(m=>m.id),scan};scan=scanPick=null;scanScene();$('scanTeam').focus({preventScroll:true})
  }
 }
+/* 每張地圖的工作量。引擎依序算：頻率 → ATR 天數 → 角色 → 布林設定，盤中 K 棒多，比日線花時間。 */
+function scanWork(maps){
+ const each=scan.roles.flatMap(k=>Array(k==='Orbit'?scan.mas.length*scan.sds.length:1).fill(k)),sums=[0]
+ for(const tf of Object.keys(tfNames).filter(k=>scan.tfs.includes(k)))for(let a=0;a<scan.atrs.length;a++)for(const k of each)sums.push(sums.at(-1)+workOf(k,tf)*scan.stops.length)
+ const all=sums.at(-1);return {kind:'scan',units:Array(maps).fill(all),at:n=>sums[Math.min(sums.length-1,Math.round(n/scan.stops.length))]/all}
+}
 async function runScan(){
  if(busy||!chosen('maps').length||!perMap())return
- const list=chosen('maps'),id=++token,began=Date.now()
+ const list=chosen('maps'),id=++token
  busy=scanBusy=true;lastError='';scanSaved=scanPick=null;scanEdit=false;scanRole='';scanAtr=0;scanBB=null
  scan={rules:ruleOptions(end),maps:[],failed:[],roles:chosen('roles'),tfs:chosen('tfs'),stops:chosen('stops').map(Number),atrs:chosen('atrs').map(Number),mas:chosen('mas').map(Number),sds:chosen('sds').map(Number),end,show:null,stopped:false}
- scanRunning={done:0,total:list.length,market:list[0],left:''}
+ const work=scanWork(list.length)
+ scanRunning={done:0,total:list.length,market:list[0],work}
  identity();scanScene()
  for(const [i,m] of list.entries()){
- const sec=i?(Date.now()-began)/i*(list.length-i)/1000:0
- scanRunning={done:i,total:list.length,market:m,left:!i?'':sec<60?Math.max(5,Math.ceil(sec/5)*5)+' 秒':Math.ceil(sec/60)+' 分鐘'}
+ scanRunning={done:i,total:list.length,market:m,work}
  if(i)$('scanProg').innerHTML=scanProg()
  const cached=builtinCache.has(m)
  try{
  const file=await loadBuiltin(fileBank.get(m),id,m);if(id!==token)return
  const r=await compute({...marketOptions(m),mode:'scan',roles:scan.roles,tfs:scan.tfs,stops:scan.stops,atrs:scan.atrs,...(scan.mas.length&&scan.sds.length?{mas:scan.mas,sds:scan.sds}:{})},file,id);if(id!==token)return
- scan.maps.push({market:m,rows:r.rows,skipped:r.skipped,currency:r.currency})
+ scan.maps.push({market:m,rows:r.rows,skipped:r.skipped,hold:r.hold,currency:r.currency})
  }catch(e){if(id!==token)return;scan.failed.push([m,String(e.message).slice(0,120)])}
  if(!cached)builtinCache.delete(m)
  }
